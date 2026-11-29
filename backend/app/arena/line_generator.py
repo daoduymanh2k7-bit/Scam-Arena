@@ -289,7 +289,7 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
                 'recent_turns':[{'player_text_masked':r['user_text_masked'],'intent':r['intent'],'bot_line':r['bot_reply_text']} for r in history]})
             context.update(memory_context(cur,session_id,before_turn=(history[-1].get('turn_no',0)+1 if history else 1),
                 recent_start=(history[0].get('turn_no',0) if history else 0)))
-            has_memory=bool(context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages'))
+            has_memory=bool(context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'))
             fingerprint=context_cache_key(context)
             params=(scenario_id,target_node,intent,is_reprompt,version)
             # An unclear reply can mean different things in different conversations.
@@ -318,7 +318,7 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
         return LineResult(line,None,'llm',int((time.monotonic()-start)*1000))
     except Exception as exc:
         log.warning('Generated line unavailable: %s',exc)
-        if not fingerprint or intent == 'unknown' or (context and (context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages'))): return fixed
+        if not fingerprint or intent == 'unknown' or (context and (context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'))): return fixed
         try:
             with get_connection_pool().connection() as c,c.cursor() as cur:
                 cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
@@ -344,7 +344,7 @@ def regenerate_line_for_turn(*,session_id,turn_no,old_line_id=None,user_id):
     with get_connection_pool().connection() as c,c.cursor() as cur:
         cur.execute("""SELECT sc.scenario_id,sc.scenario_name,v.definition->>'title' AS title,v.definition->'payload' AS payload,t.target_node_id,t.intent,t.is_reprompt,
                             t.user_text_masked,t.bot_reply_text,t.line_id,default_line.line_text AS text,n.node_key,
-                            n.objective,n.tactic,n.requested_action,s.interaction_mode,s.case_parameters,opening.line_text AS opening_text
+                            n.objective,n.tactic,n.requested_action,s.interaction_mode,s.case_parameters,s.world_state,opening.line_text AS opening_text
                      FROM call_turns t JOIN call_sessions s USING(session_id)
                      JOIN scenarios sc ON sc.scenario_id=s.scenario_id
                      JOIN scenario_versions v ON v.version_id=s.scenario_version_id
@@ -383,6 +383,8 @@ def regenerate_line_for_turn(*,session_id,turn_no,old_line_id=None,user_id):
             'recent_turns':[{'player_text_masked':r['user_text_masked'],'intent':r['intent'],'bot_line':r['bot_reply_text']} for r in history],
             'avoid_lines':[row['bot_reply_text']] if row['bot_reply_text'] else [],
             'instruction':'Đây là lần trả lời lại cùng một câu người chơi. Hãy đưa ra phản ứng khác, tự nhiên và đúng tình huống; không lặp câu cũ.'}
+        from app.arena.phone_apps import context as app_context
+        context.update(app_context(row.get('world_state')))
         context.update(memory_context(cur,session_id,before_turn=turn_no,recent_start=(history[0].get('turn_no',0) if history else 0)))
         if old_line_id is not None:
             cur.execute("SELECT line_text FROM dialogue_lines WHERE line_id=%s AND node_id=%s AND source='llm'",(old_line_id,row['target_node_id']))
@@ -397,7 +399,7 @@ def regenerate_line_for_turn(*,session_id,turn_no,old_line_id=None,user_id):
         if row['bot_reply_text'] and line.casefold()==row['bot_reply_text'].strip().casefold():
             context.setdefault('avoid_lines',[]).append(line)
             continue
-        if context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages'):
+        if context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'):
             return LineResult(line,None,'llm',int((time.monotonic()-start)*1000))
         with get_connection_pool().connection() as c,c.cursor() as cur:
             cur.execute("""INSERT INTO dialogue_lines(node_id,intent,is_reprompt,player_text_norm,

@@ -20,7 +20,7 @@
       this.overlay.innerHTML='<button type="button" class="phone-return-call">‹ Quay lại cuộc gọi <span>● Đang diễn ra</span></button><header><button type="button" class="phone-inbox-back" hidden>‹ Hộp thư</button><h3>Hộp thư</h3><small>Chỉ có dữ liệu mô phỏng</small></header><nav class="phone-inbox-tabs" aria-label="Kênh thông báo"></nav><div class="phone-inbox-content"></div><p class="phone-inbox-status" role="status"></p>';
       screen.append(this.overlay);this.content=this.overlay.querySelector('.phone-inbox-content');this.status=this.overlay.querySelector('.phone-inbox-status');
       this.launcher.onclick=()=>this.showList();this.overlay.querySelector('.phone-return-call').onclick=()=>this.close();
-      this.overlay.querySelector('.phone-inbox-back').onclick=()=>this.showList();
+      this.overlay.querySelector('.phone-inbox-back:not(.phone-app-home)').onclick=()=>this.showList();
       for(const [value,label] of [['all','Tất cả'],['sms','Tin nhắn'],['email','Mail']]){
         const b=element('button','',label);b.type='button';b.dataset.channel=value;b.onclick=()=>{this.tab=value;this.showList();};this.overlay.querySelector('nav').append(b);
       }
@@ -43,8 +43,9 @@
       this.content.replaceChildren();
     }
     showTools(){
+      this.apps?.openInboxView();
       this.hideNotice();clearInterval(this.expiryTimer);this.openId=null;this.tab='tools';
-      this.overlay.hidden=false;this.overlay.querySelector('.phone-inbox-back').hidden=true;
+      this.overlay.hidden=false;this.overlay.querySelector('.phone-inbox-back:not(.phone-app-home)').hidden=true;
       this.overlay.querySelector('h3').textContent='Tiện ích cuộc gọi';this.overlay.querySelector('nav').hidden=true;
       this.utilityView=element('div','phone-call-utilities');
       this.utilityView.innerHTML='<p class="phone-context" data-tool-context></p><div class="phone-tool-actions"></div><p class="phone-evidence" data-tool-evidence></p><p role="status" data-tool-result></p>';
@@ -71,18 +72,18 @@
             this.seen.add(message.message_id);if(!message.read_at)this.queue.push(message);
           }
           this.updateBadge();if(!this.currentNotice)this.next();
-          if(!this.overlay.hidden){if(this.openId)this.drawMessage(this.openId);else if(this.tab==='tools')this.showTools();else this.showList(false);}
+          if(!this.overlay.hidden&&!this.apps?.active){if(this.openId)this.drawMessage(this.openId);else if(this.tab==='tools')this.showTools();else this.showList(false);}
         }catch(error){if(error.name!=='AbortError'&&generation===this.generation)this.status.textContent=error.message;}
         finally{if(generation===this.generation)this.loading=null;}
       })();return this.loading;
     }
     updateBadge(){
-      const unread=this.messages.filter(m=>!m.read_at).length;this.launcher.hidden=!this.messages.length;
+      const unread=this.messages.filter(m=>!m.read_at).length;this.launcher.hidden=Boolean(this.apps)||!this.messages.length;this.apps?.updateBadge(unread);
       this.launcher.querySelector('.phone-inbox-badge').textContent=unread||'';
       this.launcher.setAttribute('aria-label',`Mở hộp thư mô phỏng, ${unread} thông báo chưa đọc`);
     }
     next(){
-      if(!this.overlay.hidden)return;
+      if(!this.overlay.hidden&&this.overlay.dataset.view!=='home')return;
       let message;do{message=this.queue.shift();}while(message&&this.messages.find(m=>m.message_id===message.message_id)?.read_at);if(!message)return;
       this.currentNotice=message;this.banner.dataset.channel=message.channel;
       this.banner.querySelector('.phone-notice-icon').textContent=message.channel==='email'?'M':'✉';
@@ -95,8 +96,9 @@
     dismiss(){clearTimeout(this.noticeTimer);this.banner.hidden=true;this.currentNotice=null;this.nextTimer=setTimeout(()=>this.next(),350);}
     hideNotice(){clearTimeout(this.noticeTimer);clearTimeout(this.nextTimer);this.banner.hidden=true;this.currentNotice=null;}
     showList(focus=true){
+      this.apps?.openInboxView();
       if(this.tab==='tools')this.tab='all';
-      this.hideNotice();clearInterval(this.expiryTimer);this.openId=null;this.overlay.hidden=false;this.overlay.querySelector('.phone-inbox-back').hidden=true;
+      this.hideNotice();clearInterval(this.expiryTimer);this.openId=null;this.overlay.hidden=false;this.overlay.querySelector('.phone-inbox-back:not(.phone-app-home)').hidden=true;
       this.overlay.querySelector('h3').textContent=this.tab==='email'?'Mail':this.tab==='sms'?'Tin nhắn':'Hộp thư';
       this.overlay.querySelector('nav').hidden=false;this.clearContent();this.status.textContent='';
       for(const b of this.overlay.querySelectorAll('nav button'))b.setAttribute('aria-pressed',String(b.dataset.channel===this.tab));
@@ -116,8 +118,9 @@
       }catch(error){if(generation===this.generation)this.status.textContent=error.message;}
     }
     drawMessage(id){
+      this.apps?.openInboxView();
       this.hideNotice();clearInterval(this.expiryTimer);const message=this.messages.find(m=>m.message_id===id);if(!message)return;
-      this.openId=id;this.overlay.hidden=false;this.overlay.querySelector('nav').hidden=true;this.overlay.querySelector('.phone-inbox-back').hidden=false;
+      this.openId=id;this.overlay.hidden=false;this.overlay.querySelector('nav').hidden=true;this.overlay.querySelector('.phone-inbox-back:not(.phone-app-home)').hidden=false;
       this.overlay.querySelector('h3').textContent=message.channel==='email'?'Mail':'Tin nhắn';this.clearContent();this.status.textContent='';
       const article=element('article','phone-message-reader '+message.channel);
       article.append(element('span','phone-message-channel',message.channel==='email'?'EMAIL MÔ PHỎNG':'SMS MÔ PHỎNG'),element('h4','',message.subject),element('strong','phone-message-from',message.sender));
@@ -135,9 +138,14 @@
       }
       this.content.append(article);
     }
-    close(){clearInterval(this.expiryTimer);this.overlay.hidden=true;this.launcher.focus({preventScroll:true});this.next();}
+    close(){
+      clearInterval(this.expiryTimer);
+      if(this.apps){this.apps.showCall();return;}
+      this.overlay.hidden=true;this.launcher.focus({preventScroll:true});this.next();
+    }
     ended(){this.enableUtilities(false);this.callEnded=true;this.canResend=false;this.overlay.querySelector('.phone-return-call span').textContent='Cuộc gọi đã kết thúc';if(this.openId)this.drawMessage(this.openId);}
     reset(){
+      this.apps?.reset();
       this.generation++;this.abort?.abort();this.loading=null;clearTimeout(this.noticeTimer);clearTimeout(this.nextTimer);clearInterval(this.expiryTimer);
       this.enableUtilities(false);this.tab='all';this.utilityView=null;this.clearContent();
       this.session=null;this.callEnded=false;this.canResend=false;this.messages=[];this.seen=new Set();this.readIds=new Set();this.queue=[];this.currentNotice=null;this.openId=null;

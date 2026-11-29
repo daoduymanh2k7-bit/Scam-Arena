@@ -240,7 +240,7 @@ def submit_turn(session_id: UUID, user_text: str, elapsed_seconds: float | None,
         cursor.execute(
             """
             SELECT cs.session_id, cs.scenario_id, cs.scenario_version_id, cs.current_node_id, cs.ended_at,cs.abandoned_at,
-                   cs.outcome, cs.total_score, cs.turn_no, cs.unknown_count, cs.interaction_mode,cs.case_parameters,cs.exercise_mode,
+                   cs.outcome, cs.total_score, cs.turn_no, cs.unknown_count, cs.interaction_mode,cs.case_parameters,cs.exercise_mode,cs.world_state,
                    s.scenario_name, v.definition->>'title' AS scenario_title, v.definition->'payload' AS scenario_payload,
                    (v.definition->>'max_turns')::integer AS max_turns,v.definition->'intent_defaults' AS intent_defaults,
                    n.node_key, n.stage, n.objective, n.tactic,
@@ -466,6 +466,7 @@ def submit_turn(session_id: UUID, user_text: str, elapsed_seconds: float | None,
             cursor.execute('SELECT requested_action FROM dialogue_nodes WHERE node_id=%s',(target_node_id,))
             request_artifact(cursor,session_id,cursor.fetchone()['requested_action'])
         available_messages=brief(cursor,session_id)
+        from app.arena.phone_apps import context as app_context
         line_result = None
         if not ui_reply and not (target is not None and target["target_is_terminal"]):
             # The session row is locked here; keep LINE_LLM_TIMEOUT_SECONDS short (default 3s).
@@ -473,7 +474,7 @@ def submit_turn(session_id: UUID, user_text: str, elapsed_seconds: float | None,
                 scenario_id=session["scenario_id"], session_id=session_id,
                 target_node=target_node_id, intent=intent, user_text_masked=user_text_masked,
                 original_user_text=user_text, fixed_text=bot_text, is_reprompt=(target is None),
-                context={"conversation_ending": False, "sample_line": bot_text, "intent": intent, "player_text": user_text_masked,
+                context={**app_context(session.get("world_state")), "conversation_ending": False, "sample_line": bot_text, "intent": intent, "player_text": user_text_masked,
                          "caller_line": caller_line, "case_facts": session["case_parameters"],
                          "available_messages": available_messages, "phone_ui": session["interaction_mode"] == "call",
                          "interaction_mode": session["interaction_mode"]},

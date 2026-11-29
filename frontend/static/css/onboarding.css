@@ -19,3 +19,23 @@
 #quick-tutorial [hidden] { display:none!important; }
 @media(prefers-reduced-motion:no-preference) { #quick-tutorial[open] { animation:arena-view-enter .24s ease-out; } }
 @media(max-width:420px) { .quick-tutorial-top { padding:18px 20px 0; } .quick-tutorial-body { padding:20px; } #quick-tutorial-title { font-size:23px; } .quick-tutorial-bottom { padding:16px 18px; gap:6px; } #quick-tutorial-next,#quick-tutorial-prev { padding:10px; font-size:11px; } }
+
+#reply-guidance { box-sizing:border-box; width:min(650px,calc(100vw - 28px)); max-height:calc(100dvh - 28px); padding:28px; overflow:auto; border:1px solid #ded5ed; border-radius:22px; background:#fff; color:#30273d; box-shadow:0 20px 70px #30204030; }
+#reply-guidance::backdrop { background:#241d3970; }
+#reply-guidance h2 { margin:8px 0 14px; font-size:clamp(22px,4vw,29px); line-height:1.2; }
+#reply-guidance p { font-size:14px; line-height:1.65; }
+.reply-guide-demo { margin:20px 0; padding:18px; border:1px solid #e3dcef; border-radius:15px; background:#faf8fd; }
+.reply-guide-demo figcaption { margin-bottom:14px; font-size:12px; color:#77618e; }
+.reply-guide-player,.reply-guide-caller { padding:12px 14px; border-radius:12px; }
+.reply-guide-player { margin-left:24px; background:#edf1f6; }
+.reply-guide-caller { margin:12px 24px 10px 0; background:#eee6fa; border-left:3px solid #9e78cf; }
+.reply-guide-demo small { font-size:11px; color:#725987; font-weight:650; }
+#reply-guidance .reply-guide-demo p { margin:5px 0 0; }
+#reply-demo-next { padding:9px 13px; border:1px solid #bfa6dc; border-radius:9px; background:white; color:#72509c; font:600 12px system-ui; cursor:pointer; }
+#reply-guidance #reply-demo-explanation { min-height:3.3em; margin-top:12px; font-size:12px; color:#77618e; }
+#reply-guidance .reply-guide-note { color:#756682; font-size:12px; }
+.reply-guide-confirm { display:flex; align-items:flex-start; gap:9px; margin:18px 0; font-size:13px; line-height:1.6; cursor:pointer; }
+.reply-guide-confirm input { margin-top:4px; flex-shrink:0; accent-color:#8256bc; }
+#reply-guidance-confirm { width:100%; white-space:normal; }
+#reply-guidance-error { color:#a04d35; }
+@media(max-width:420px) { #reply-guidance { padding:20px; } .reply-guide-demo { padding:12px; } }

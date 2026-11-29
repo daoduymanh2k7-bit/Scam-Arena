@@ -14,7 +14,7 @@ def test_mail_feedback_answers_specific_content_instead_of_repeating_screen_requ
 
 def test_missing_screen_points_to_existing_phone_utilities():
     line=screen_feedback(PAYLOAD,'other',CALLER,'Không thấy gì, mở ở đâu?',FACTS)
-    assert 'Tiện ích' in line and 'Xem hồ sơ / đơn / lịch' in line
+    assert 'Ứng dụng' in line and 'Dịch vụ' in line and 'Lịch hẹn' in line
 
 
 def test_feedback_is_contextual_and_does_not_override_sensitive_actions():
@@ -24,7 +24,7 @@ def test_feedback_is_contextual_and_does_not_override_sensitive_actions():
 
 
 def test_existing_fixed_and_generated_screen_requests_are_grounded():
-    assert 'Tiện ích' in ground_service_line(CALLER,PAYLOAD,FACTS)
+    assert 'Dịch vụ' in ground_service_line(CALLER,PAYLOAD,FACTS)
     assert validate_line(CALLER,context={'phone_ui':True}) is None
     assert validate_line('Lịch này có đúng với lịch anh/chị đã đặt không?',context={'phone_ui':True})
 

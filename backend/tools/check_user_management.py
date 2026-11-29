@@ -32,15 +32,27 @@ def run():
         with TestClient(app) as client:
             assert client.get('/api/admin/users').status_code==401
             assert client.post('/api/auth/onboarding/complete').status_code==401
+            assert client.post('/api/auth/retry-guidance/complete').status_code==401
             client.cookies.set(auth.COOKIE_NAME,old_token)
             assert client.get('/api/auth/me').json()['onboarding_completed'] is False
             assert client.post('/api/auth/onboarding/complete').status_code==204
             assert client.post('/api/auth/onboarding/complete').status_code==204
             assert client.get('/api/auth/me').json()['onboarding_completed'] is True
+            assert client.get('/api/auth/me').json()['retry_guidance_completed'] is False
+            assert client.post('/api/auth/retry-guidance/complete').status_code==204
+            with pool.connection() as c:
+                acknowledged=c.execute('SELECT retry_guidance_completed_at FROM app_users WHERE user_id=%s',(person['user_id'],)).fetchone()['retry_guidance_completed_at']
+            assert acknowledged is not None
+            assert client.post('/api/auth/retry-guidance/complete').status_code==204
+            with pool.connection() as c:
+                assert c.execute('SELECT retry_guidance_completed_at FROM app_users WHERE user_id=%s',(person['user_id'],)).fetchone()['retry_guidance_completed_at']==acknowledged
+            assert client.get('/api/auth/me').json()['retry_guidance_completed'] is True
             _,tutorial_token=auth.login('learner-check',password)
             assert auth.get_current_user(token=tutorial_token)['onboarding_completed_at'] is not None
+            assert auth.get_current_user(token=tutorial_token)['retry_guidance_completed_at']==acknowledged
             client.cookies.set(auth.COOKIE_NAME,token1)
             assert client.get('/api/auth/me').json()['onboarding_completed'] is False
+            assert client.get('/api/auth/me').json()['retry_guidance_completed'] is False
             client.cookies.set(auth.COOKIE_NAME,old_token)
             assert client.get('/api/admin/users').status_code==403
             client.cookies.set(auth.COOKIE_NAME,token1)

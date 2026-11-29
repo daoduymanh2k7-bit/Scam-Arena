@@ -26,6 +26,7 @@
   const audioButton = document.getElementById("phone-call-audio");
   const endButton = phone.querySelector('[data-call-action="end"]');
   const inbox = new PhoneInbox(phone);
+  new PhoneApps(inbox);
   let timer = null;
   let startedAt = 0;
   let loadingScenarios = false;
@@ -114,6 +115,12 @@
     const button=event.target.closest('button');
     if (!button || !mixedSession || !button.matches('[data-event],[data-judge],[data-finish-retry]')) return;
     const owner=mixedSession;
+    if(['check_context','verify_official'].includes(button.dataset.event)){
+      void inbox.apps.show('services','support');return;
+    }
+    if(button.dataset.event==='read_message'){
+      await inbox.refresh();if(mixedSession===owner){inbox.tab='all';inbox.showList();}return;
+    }
     button.disabled=true;
     try {
       if (button.hasAttribute('data-finish-retry')) {
@@ -842,6 +849,7 @@
       controls.hidden = controls.dataset.callControls !== state;
       if (!controls.hidden && moveFocus) controls.querySelector("button:not(:disabled)").focus({ preventScroll: true });
     }
+    inbox.apps.stateChanged(state);
     if (state === "ringing") {
       void prepareBeforeCall(run);
       subtitlesEmpty.hidden = false;
@@ -863,6 +871,8 @@
       case "accept":
         void answerCall();
         break;
+      case "home": inbox.apps.home(); break;
+      case "keypad": inbox.apps.keypad(); break;
       case "mute-mic": toggleMicrophone(); break;
       case "mute-audio":
         phoneAudio.muted = !phoneAudio.muted;
@@ -918,7 +928,7 @@
     event.preventDefault();showMode(button.dataset.mode);
   }));
   window.ArenaWorkspace = {show:showMode};
-  const initialView = () => showMode(document.body.dataset.authenticated === 'true' ? 'message' : 'login',false);
+  const initialView = () => showMode(document.body.dataset.authenticated === 'true' ? 'call' : 'login',false);
   document.addEventListener('arena:authenticated',initialView);
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initialView,{once:true});else initialView();
 

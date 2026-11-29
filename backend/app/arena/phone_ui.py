@@ -5,7 +5,12 @@ from app.arena.normalization import normalize_phrase
 
 def unsupported_screen_request(text):
     line=normalize_phrase(text)
-    return bool(re.search(r'man hinh.*(?:hien thi|hien gi)|(?:mo|vao) (?:ung dung|gmail|app).*?(?:dat lich|da dung|ngan hang|truoc do)',line))
+    asks_screen=bool(re.search(r'man hinh.*(?:hien thi|hien gi)|(?:mo|vao) (?:ung dung|gmail|app)',line))
+    if not asks_screen:return False
+    # Named destinations now exist; vague or invented apps remain unsupported.
+    if re.search(r'(?:ung dung|app) dich vu',line) and re.search(r'trang chu|don hang|lich hen|thong bao|ho tro',line):return False
+    if re.search(r'(?:ung dung|app) ngan hang',line) and re.search(r'trang chu|giao dich|tai khoan',line):return False
+    return True
 
 
 def service_ui_line(family, facts, *, reading=False):
@@ -15,7 +20,11 @@ def service_ui_line(family, facts, *, reading=False):
         return 'Anh/chị xem thông tin đơn trong thư xác nhận nhé. Anh/chị muốn nhận tại điểm hẹn hay đổi thời gian nhận?'
     if reading and family=='support':
         return 'Anh/chị đang xem thư xác nhận phiếu hỗ trợ. Anh/chị mô tả lỗi đang gặp để tôi ghi nhận nhé?'
-    return 'Anh/chị bấm Tiện ích trên điện thoại mô phỏng, chọn Xem hồ sơ / đơn / lịch để đối chiếu; hoặc mở thư xác nhận trong hộp thư nhé.'
+    section={'delivery':'Đơn hàng','appointment':'Lịch hẹn','support':'Hỗ trợ'}.get(family,'Trang chủ')
+    if family=='support':
+        issue=facts.get('support_issue','')
+        section='Đơn hàng' if 'Lịch sử đơn hàng' in issue else 'Lịch hẹn' if 'Xem lịch hẹn' in issue else 'Thông báo' if 'Thông báo' in issue else 'Hỗ trợ'
+    return f'Anh/chị bấm Ứng dụng trên điện thoại mô phỏng, mở Dịch vụ rồi chọn {section} để kiểm tra nhé. Anh/chị thấy mục này hoạt động bình thường hay báo lỗi?'
 
 
 def screen_feedback(payload, action, caller, player, facts):
