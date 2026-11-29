@@ -34,11 +34,11 @@ def screen(definition, facts, app_id, section):
     elif relevant:
         spec=case_spec(definition)
         if section=='overview':detail='Trang chủ mở bình thường. Chọn đúng mục cần kiểm tra ở bên dưới.'
-        elif section=='support' or (section=='orders' and family=='delivery') or (section=='appointments' and family=='appointment'):
+        elif section=='support' or (section=='orders' and family=='delivery') or (section=='appointments' and family=='appointment') or section==FAMILIES[family].get('section'):
             detail=render(spec['evidence'],facts)
         else:detail='Mục này mở bình thường. Không có thông tin bổ sung liên quan đến tình huống hiện tại.'
     else:detail='Ứng dụng mở bình thường. Chưa có đơn hàng, lịch hẹn hoặc phiếu hỗ trợ liên quan đến cuộc gọi này.'
-    checked_context=relevant and (section==broken or section=='support' or section=={'delivery':'orders','appointment':'appointments'}.get(family))
+    checked_context=relevant and (section==broken or section=='support' or section==FAMILIES[family].get('section',{'delivery':'orders','appointment':'appointments'}.get(family)))
     return {'app_id':app_id,'section':section,'title':title,'status':status,'detail':detail,
             'checked_context':checked_context,'verified_official':relevant and section=='support',
             'official_detail':render(case_spec(definition)['official'],facts) if relevant and section=='support' else None}

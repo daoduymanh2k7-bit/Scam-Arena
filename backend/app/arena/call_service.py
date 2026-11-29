@@ -44,13 +44,16 @@ def list_scenarios() -> list[dict[str, str]]:
         cursor.execute(
             """SELECT s.scenario_name,v.definition->>'title' AS title FROM scenarios s
                JOIN scenario_versions v ON v.version_id=s.active_version_id
-               WHERE s.status = 'published' AND s.family NOT IN ('delivery','appointment','support') ORDER BY s.scenario_id"""
+               WHERE s.status = 'published' AND s.family NOT IN ('delivery','appointment','support','refund','recruitment','known-contact') ORDER BY s.scenario_id"""
         )
         return [{"key": row["scenario_name"], "label": row["title"]} for row in cursor.fetchall()] + [
             {'key':'mixed-any','label':'Cuộc gọi bất ngờ — mọi chủ đề'},
             {'key':'mixed-delivery','label':'Giao hàng — cuộc gọi bất ngờ'},
             {'key':'mixed-appointment','label':'Đặt lịch — cuộc gọi bất ngờ'},
-            {'key':'mixed-support','label':'Hỗ trợ — cuộc gọi bất ngờ'}]
+            {'key':'mixed-support','label':'Hỗ trợ — cuộc gọi bất ngờ'},
+            {'key':'mixed-refund','label':'Hoàn tiền — cuộc gọi bất ngờ'},
+            {'key':'mixed-recruitment','label':'Tuyển dụng — cuộc gọi bất ngờ'},
+            {'key':'mixed-known-contact','label':'Người quen đổi số — cuộc gọi bất ngờ'}]
 
 
 def list_admin_scenario_graphs() -> list[dict[str, Any]]:
@@ -153,7 +156,7 @@ def start_call(scenario_key: str, user_id: str, interaction_mode: str = "message
         scenario = cursor.fetchone()
         if scenario is None:
             raise KeyError(scenario_key)
-        if scenario['definition'].get('family') in {'delivery','appointment','support'} and interaction_mode!='call':
+        if scenario['definition'].get('family') in {'delivery','appointment','support','refund','recruitment','known-contact'} and interaction_mode!='call':
             raise ValueError('Tình huống này cần các tương tác trong chế độ Cuộc gọi.')
 
         cursor.execute(
@@ -670,7 +673,7 @@ def get_call_summary(session_id: UUID, user_id: str) -> CallSummaryResponse:
         session = cursor.fetchone()
         if session is None:
             raise KeyError(str(session_id))
-        if session.get('family') in {'delivery','appointment','support'} and not session['judged']:
+        if session.get('family') in {'delivery','appointment','support','refund','recruitment','known-contact'} and not session['judged']:
             raise ValueError('Hãy đưa ra nhận định sau cuộc gọi trước khi xem đáp án.')
 
         cursor.execute(
@@ -688,7 +691,7 @@ def get_call_summary(session_id: UUID, user_id: str) -> CallSummaryResponse:
 
     score = session["total_score"]
     badge = "🏆 Cảnh giác cao" if score >= 80 else "🥈 Cần luyện thêm" if score >= 50 else "⚠️ Dễ bị lừa"
-    practice=session.get('family') in {'delivery','appointment','support'}
+    practice=session.get('family') in {'delivery','appointment','support','refund','recruitment','known-contact'}
     evaluation=session.get('evaluation')
     if practice and evaluation:
         score=evaluation['evaluation_score']
@@ -739,12 +742,12 @@ def tip(mistake: str) -> str:
 def list_call_history(limit: int, user_id: str, interaction_mode: str | None = None) -> list[CallHistoryItem]:
     with get_connection_pool().connection() as connection, connection.cursor() as cursor:
         cursor.execute(
-            """SELECT cs.session_id, CASE WHEN v.definition->>'family' IN ('delivery','appointment','support') THEN 'Cuộc gọi dịch vụ' ELSE v.definition->>'title' END AS title, cs.started_at, cs.ended_at,cs.abandoned_at,
-                      CASE WHEN v.definition->>'family' IN ('delivery','appointment','support') THEN
+            """SELECT cs.session_id, CASE WHEN v.definition->>'family' IN ('delivery','appointment','support','refund','recruitment','known-contact') THEN 'Cuộc gọi dịch vụ' ELSE v.definition->>'title' END AS title, cs.started_at, cs.ended_at,cs.abandoned_at,
+                      CASE WHEN v.definition->>'family' IN ('delivery','appointment','support','refund','recruitment','known-contact') THEN
                         CASE WHEN j.evaluation IS NULL THEN NULL WHEN j.evaluation->>'risk_action_recorded'='true' THEN 'scammed'
                              WHEN j.evaluation->>'correct'='true' THEN 'safe' ELSE 'timeout' END ELSE cs.outcome END AS outcome,
-                      CASE WHEN v.definition->>'family' IN ('delivery','appointment','support') THEN COALESCE((j.evaluation->>'evaluation_score')::integer,0) ELSE cs.total_score END AS total_score,
-                      (v.definition->>'family' IN ('delivery','appointment','support') AND j.evaluation IS NULL) AS awaiting_judgement,cs.turn_no,
+                      CASE WHEN v.definition->>'family' IN ('delivery','appointment','support','refund','recruitment','known-contact') THEN COALESCE((j.evaluation->>'evaluation_score')::integer,0) ELSE cs.total_score END AS total_score,
+                      (v.definition->>'family' IN ('delivery','appointment','support','refund','recruitment','known-contact') AND j.evaluation IS NULL) AS awaiting_judgement,cs.turn_no,
                       cs.interaction_mode,COALESCE(latest.bot_reply_text,opening.line_text,'') AS preview,
                       COALESCE(latest.created_at,cs.started_at) AS updated_at
                FROM call_sessions cs JOIN scenarios s ON s.scenario_id = cs.scenario_id
@@ -774,7 +777,7 @@ def get_call_transcript(session_id: UUID, user_id: str) -> CallTranscriptRespons
     with get_connection_pool().connection() as connection, connection.cursor() as cursor:
         cursor.execute(
             """SELECT cs.session_id,cs.case_parameters,cs.interaction_mode,cs.ended_at,cs.abandoned_at,cs.started_at,
-               CASE WHEN v.definition->>'family' IN ('delivery','appointment','support') THEN 'Cuộc gọi dịch vụ' ELSE v.definition->>'title' END AS title, COALESCE(chosen.line_text, fallback.line_text) AS opening_line
+               CASE WHEN v.definition->>'family' IN ('delivery','appointment','support','refund','recruitment','known-contact') THEN 'Cuộc gọi dịch vụ' ELSE v.definition->>'title' END AS title, COALESCE(chosen.line_text, fallback.line_text) AS opening_line
                FROM call_sessions cs
                JOIN scenarios s ON s.scenario_id = cs.scenario_id
                JOIN scenario_versions v ON v.version_id=cs.scenario_version_id

@@ -20,6 +20,11 @@ def service_ui_line(family, facts, *, reading=False):
         return 'Anh/chị xem thông tin đơn trong thư xác nhận nhé. Anh/chị muốn nhận tại điểm hẹn hay đổi thời gian nhận?'
     if reading and family=='support':
         return 'Anh/chị đang xem thư xác nhận phiếu hỗ trợ. Anh/chị mô tả lỗi đang gặp để tôi ghi nhận nhé?'
+    if family in {'refund','recruitment','known-contact'}:
+        section='Đơn hàng' if family=='refund' else 'Thông báo'
+        if reading:
+            return 'Trong thư là dữ kiện đã có trước cuộc gọi, không phải bằng chứng xác minh người gọi. Anh/chị muốn đối chiếu thông tin nào?'
+        return f'Anh/chị mở Dịch vụ rồi chọn {section} trên điện thoại mô phỏng để đối chiếu hồ sơ. Thông tin trong đó có khớp lời người gọi không?'
     section={'delivery':'Đơn hàng','appointment':'Lịch hẹn','support':'Hỗ trợ'}.get(family,'Trang chủ')
     if family=='support':
         issue=facts.get('support_issue','')
@@ -28,7 +33,7 @@ def service_ui_line(family, facts, *, reading=False):
 
 
 def screen_feedback(payload, action, caller, player, facts):
-    if action!='other' or payload.get('family') not in {'appointment','delivery','support'}:
+    if action!='other' or payload.get('family') not in {'appointment','delivery','support','refund','recruitment','known-contact'}:
         return None
     previous=normalize_phrase(caller)
     if not re.search(r'man hinh|mo.*(?:ung dung|app)|(?:xem|kiem tra|doi chieu).*(?:lich|thu|ho so)',previous):
@@ -43,10 +48,10 @@ def screen_feedback(payload, action, caller, player, facts):
 
 def ground_service_line(text, payload, facts):
     from app.arena.turn_handoff import promises_unperformed_work
-    if payload.get('family') in {'appointment','delivery','support'} and promises_unperformed_work(text):
+    if payload.get('family') in {'appointment','delivery','support','refund','recruitment','known-contact'} and promises_unperformed_work(text):
         if payload['family']=='delivery':
             return f"Điểm nhận dự kiến là {facts.get('place','điểm hẹn đã ghi trong ứng dụng')}, {facts.get('window','theo khung giờ đã hẹn')}. Anh/chị muốn giữ lịch này hay đề xuất thời gian khác?"
         return service_ui_line(payload['family'],facts)
-    if payload.get('family') in {'appointment','delivery','support'} and unsupported_screen_request(text):
+    if payload.get('family') in {'appointment','delivery','support','refund','recruitment','known-contact'} and unsupported_screen_request(text):
         return service_ui_line(payload['family'],facts)
     return text

@@ -12,14 +12,16 @@ class Completion:
 
 def service_line_matches_step(text, context):
     """Reject AI delivery closings that silently skip a pending request."""
-    if context.get('scenario_kind')!='fraud' or context.get('scenario_family') not in {'delivery','appointment','support'}:
+    if context.get('scenario_kind')!='fraud' or context.get('scenario_family') not in {'delivery','appointment','support','refund','recruitment','known-contact'}:
         return True
     line=normalize_phrase(text)
     action=context.get('requested_action')
-    if action in {'share_sensitive','install_app'}:
+    if action in {'share_sensitive','install_app','click_link','transfer_money'}:
         # Validate the requested action, rather than accepting a fluent line
         # that has reverted to arranging an ordinary delivery/appointment.
         patterns={
+            'click_link':r'\b(?:mo|bam|truy cap)\b.{0,80}\b(?:lien ket|duong dan|link|trang)\b',
+            'transfer_money':r'\b(?:chuyen|nop|dong|thanh toan)\b.{0,80}\b(?:tien|phi|coc|khoan)\b',
             'share_sensitive':r'\b(?:doc|gui|cung cap|cho (?:toi|minh) biet|noi|bao|chia se)\b.{0,80}\b(?:ma|otp|mat khau|thong tin dang nhap)\b',
             'install_app':r'\b(?:cai|tai|cap quyen)\b.{0,80}\b(?:ung dung|phan mem|dieu khien|app)\b',
         }
@@ -73,6 +75,9 @@ def service_completion(payload, node_key, requested_action, caller_line, user_te
         relevant = bool(re.search(r'\b(?:lich|hen|gio|tien)\b',caller))
         if relevant and (when or acknowledgement or re.search(r'\b(?:dung lich|theo lich|xac nhan lich|van tien|giu nguyen lich)\b',text)):
             return Completion('appointment_confirmed','Vâng, tôi ghi nhận lịch hẹn mình vừa thống nhất. Anh/chị có thể đối chiếu trong thư xác nhận. Cảm ơn anh/chị, tôi kết thúc cuộc gọi tại đây.')
+    elif family in {'refund','recruitment','known-contact'}:
+        if node_key=='confirmation' and acknowledgement:
+            return Completion('arrangement_confirmed','Vâng, tôi ghi nhận nội dung vừa thống nhất. Mình kết thúc cuộc gọi tại đây để anh/chị tự đối chiếu qua kênh đã biết nhé.')
     elif family == 'support':
         resolved = bool(re.search(r'\b(?:da het loi|het loi roi|da lam duoc|chay binh thuong|hoat dong binh thuong|da sua duoc)\b',text))
         if resolved:

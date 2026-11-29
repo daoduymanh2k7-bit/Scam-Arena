@@ -26,7 +26,7 @@ def seed(cursor,sid,definition,variables):
     family=definition.get('family')
     if family not in FAMILIES: return
     spec=case_spec(definition)
-    title={'delivery':'Xác nhận đơn hàng','appointment':'Xác nhận lịch hẹn','support':'Đã nhận yêu cầu hỗ trợ'}[family]
+    title={'delivery':'Xác nhận đơn hàng','appointment':'Xác nhận lịch hẹn','support':'Đã nhận yêu cầu hỗ trợ'}.get(family,spec.get('message_title',spec['label']))
     reference=variables.get('reference','DEMO')
     insert(cursor,sid,'confirmation','email','Trung tâm dịch vụ mô phỏng',f'{title} · {reference}',
            f'Xin chào bạn,\n\nMã hồ sơ: {reference}\n'+render(spec['evidence'],variables)+

@@ -33,7 +33,7 @@ def list_users(search: str=Query(default='',max_length=64), state: Literal['all'
                        count(j.session_id) AS reviewed,
                        count(*) FILTER(WHERE j.judgement=v.definition->>'scenario_kind') AS correct,
                        round(avg(CASE WHEN j.evaluation->>'evaluation_score' IS NOT NULL THEN (j.evaluation->>'evaluation_score')::numeric
-                                 WHEN cs.ended_at IS NOT NULL AND COALESCE(v.definition->>'family','legacy') NOT IN ('delivery','appointment','support') THEN cs.total_score END),1) AS avg_score,
+                                 WHEN cs.ended_at IS NOT NULL AND COALESCE(v.definition->>'family','legacy') NOT IN ('delivery','appointment','support','refund','recruitment','known-contact') THEN cs.total_score END),1) AS avg_score,
                        max(cs.started_at) AS last_practice_at
                   FROM call_sessions cs LEFT JOIN practice_judgements j USING(session_id)
                   LEFT JOIN scenario_versions v ON v.version_id=cs.scenario_version_id WHERE cs.user_id=u.user_id

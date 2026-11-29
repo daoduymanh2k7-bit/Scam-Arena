@@ -107,20 +107,19 @@ def install(cursor):
     _install_guards(cursor)
     from pathlib import Path
     root = Path(__file__).resolve().parents[3]
-    for name in ('delivery-ordinary','delivery-impostor'):
-        cursor.execute('SELECT scenario_id FROM scenarios WHERE scenario_name=%s',(name,))
-        if not cursor.fetchone():
-            publish_document(cursor,json.loads((root/'data/scenarios'/f'{name}.json').read_text(encoding='utf-8')))
     from app.arena.practice_catalog import documents
     base=json.loads((root/'data/scenarios/bank.json').read_text(encoding='utf-8'))
-    for document in documents(base):
-        bundle='practice-bundle-v4-support-context' if document['family']=='support' else 'practice-bundle-v2'
+    reviewed=[json.loads(path.read_text(encoding='utf-8')) for path in sorted((root/'data/scenarios').glob('*.json'))]
+    reviewed.extend(documents(base))
+    for document in reviewed:
+        bundle='scenario-bundle-v6-expanded-families'
         cursor.execute('SELECT version_id FROM practice_bundle_versions WHERE scenario_name=%s AND bundle_revision=%s',(document['id'],bundle))
         if cursor.fetchone(): continue
         cursor.execute("""SELECT s.active_version_id,EXISTS(SELECT 1 FROM practice_reviews r
                            WHERE r.published_version_id=s.active_version_id AND r.status='approved') AS edited
                            FROM scenarios s WHERE s.scenario_name=%s""",(document['id'],))
         existing=cursor.fetchone()
+        # Preserve admin-published customizations and all sessions pinned to older versions.
         version=existing['active_version_id'] if existing and existing['edited'] else publish_document(cursor,document)
         cursor.execute('INSERT INTO practice_bundle_versions(scenario_name,bundle_revision,version_id) VALUES(%s,%s,%s)',(document['id'],bundle,version))
 

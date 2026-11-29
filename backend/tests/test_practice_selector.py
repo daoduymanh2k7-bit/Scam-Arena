@@ -8,7 +8,7 @@ from app.arena.scenario_loader import _load_one,ScenarioLoadError
 
 def test_all_families_have_reviewed_pairs_at_every_level():
     base=json.loads((Path(__file__).resolve().parents[2]/'data/scenarios/bank.json').read_text(encoding='utf-8'))
-    docs=list(documents(base));assert len(docs)==18
+    docs=list(documents(base));assert len(docs)==len(FAMILIES)*6
     for raw in docs:
         doc=_load_one(raw,'bundle')
         assert doc.family in FAMILIES

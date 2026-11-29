@@ -93,3 +93,21 @@ def test_fraud_bridge_does_not_sound_like_a_completed_delivery():
     context={'scenario_kind':'fraud','scenario_family':'delivery','requested_action':'other'}
     assert validate_line('Anh/chị cứ từ từ xuống sảnh, tôi đợi ở đây ạ.',context=context) is None
     assert validate_line('Trước khi giao hàng, tôi cần xác nhận thêm một bước. Anh/chị muốn nghe rõ hơn không?',context=context)
+
+
+@pytest.mark.parametrize('family,action,valid,invalid',[
+    ('refund','click_link','Anh/chị mở đường dẫn trong tin nhắn để xử lý yêu cầu nhé.','Tiền đã về rồi, mình kết thúc nhé.'),
+    ('recruitment','transfer_money','Anh/chị chuyển khoản tiền đặt cọc theo yêu cầu nhé.','Anh/chị đã trúng tuyển, mình kết thúc nhé.'),
+    ('known-contact','transfer_money','Bạn chuyển tiền hộ theo yêu cầu này nhé.','Mình xác nhận cuộc hẹn thôi nhé.'),
+])
+def test_new_risky_requests_cannot_silently_become_normal_closings(family,action,valid,invalid):
+    from app.arena.service_completion import service_line_matches_step
+    ctx={'scenario_kind':'fraud','scenario_family':family,'requested_action':action}
+    assert service_line_matches_step(valid,ctx)
+    assert not service_line_matches_step(invalid,ctx)
+
+@pytest.mark.parametrize('family',['refund','recruitment','known-contact'])
+def test_new_ordinary_calls_only_finish_acknowledgement_at_confirmation(family):
+    assert complete(family,'Vâng',node='intro',caller='Bạn có tiện trao đổi không?') is None
+    assert complete(family,'Vâng',node='confirmation',caller='Bạn đồng ý kết thúc chứ?')
+    assert complete(family,'Khoan tôi hỏi đã',node='confirmation',caller='Bạn đồng ý kết thúc chứ?') is None

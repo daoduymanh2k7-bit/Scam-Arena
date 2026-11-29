@@ -85,10 +85,11 @@ def run():
         raw['scoring']['rules'].append({'intent':'refuse','stage_id':'intro','points_delta':-3,
                                        'feedback':'Điểm thử nghiệm theo phiên bản mới.', 'critical':False})
         with pool.connection() as c, c.cursor() as cur:
+            prior_count=c.execute("SELECT count(*) AS n FROM scenario_versions WHERE scenario_id=(SELECT scenario_id FROM scenarios WHERE scenario_name='bank')").fetchone()['n']
             vid = publish_document(cur, raw)
         with pool.connection() as c, c.cursor() as cur:
             assert publish_document(cur, raw) == vid
-            assert c.execute('SELECT count(*) AS n FROM scenario_versions WHERE scenario_id=(SELECT scenario_id FROM scenarios WHERE scenario_name=%s)', ('bank',)).fetchone()['n'] == 2
+            assert c.execute('SELECT count(*) AS n FROM scenario_versions WHERE scenario_id=(SELECT scenario_id FROM scenarios WHERE scenario_name=%s)', ('bank',)).fetchone()['n'] == prior_count+1
         new = calls.start_call('bank', user, 'call')
         assert old.scenario_title != new.scenario_title
         assert new.bot_text == raw['stages'][0]['opening_line']
@@ -133,9 +134,11 @@ def run():
                 selected=next(row for row in trace['candidates'] if row['scenario_id']==saved['scenario_id'])
                 cycles[selected['scenario_kind']].append(saved['scenario_id'])
             calls.finish_call(rotation.session_id,rotation_user)
+        from app.arena.practice_catalog import FAMILIES
+        cycle_size=len(FAMILIES)
         for history in cycles.values():
-            for index in range(0,len(history)-2,3):
-                assert len(set(history[index:index+3]))==3
+            for index in range(0,len(history)-cycle_size+1,cycle_size):
+                assert len(set(history[index:index+cycle_size]))==cycle_size
         # Concurrent tabs must observe each other's committed selections.
         from concurrent.futures import ThreadPoolExecutor
         with pool.connection() as c:
@@ -200,6 +203,31 @@ def run():
         else: raise AssertionError('Resend limit bypassed')
         calls.finish_call(new.session_id,user)
         assert not inbox(new.session_id,owner)['can_resend']
+        # Every new family must work end to end, with no provider requests.
+        from app.api.phone_apps_routes import check as check_app,AppCheck
+        for family,section in [('refund','orders'),('recruitment','notifications'),('known-contact','notifications')]:
+            assert any(s['key']=='mixed-'+family for s in calls.list_scenarios())
+            for level in [1,2,3]:
+                for kind in ['ordinary','impostor']:
+                    trial=calls.start_call(f'practice-{family}-{kind}-{level}',user,'call')
+                    assert trial.practice_context and '{' not in trial.practice_context+trial.bot_text
+                    mail=inbox(trial.session_id,owner)['messages']
+                    assert len(mail)==1 and '{' not in mail[0]['body']
+                    evidence=check_app(trial.session_id,AppCheck(app_id='services',section=section),owner)
+                    assert evidence['checked_context'] and '{' not in evidence['detail']
+                    if kind=='ordinary':
+                        with patch.object(calls,'detect_intent',return_value=SimpleNamespace(intent=Intent.COMPLY,matched_rule='test')), \
+                             patch.object(calls,'resolve_bot_line',side_effect=lambda **kw:LineResult(kw['fixed_text'],None,'fixed',0)):
+                            replies=[calls.submit_turn(trial.session_id,'Vâng',2,user) for _ in range(3)]
+                        assert replies[-1].ended and replies[-1].outcome=='safe'
+                    else:
+                        with patch.object(calls,'detect_intent',return_value=SimpleNamespace(intent=Intent.REFUSE,matched_rule='test')), \
+                             patch.object(calls,'resolve_bot_line',side_effect=lambda **kw:LineResult(kw['fixed_text'],None,'fixed',0)):
+                            reply=calls.submit_turn(trial.session_id,'Tôi từ chối',2,user)
+                        assert reply.ended and reply.outcome=='safe'
+                    assessed=judge(trial.session_id,Judgement(judgement='benign' if kind=='ordinary' else 'fraud'),owner)
+                    assert assessed['correct'] and assessed['checked_order']
+                    assert any(h.session_id==trial.session_id for h in calls.list_call_history(100,user,'call'))
         # Keep the earlier version-isolation exercise active below.
         new=calls.start_call('bank',user,'call')
         # Reproduce short location replies with no external LLM calls.

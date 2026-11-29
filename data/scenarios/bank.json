@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "id": "bank",
-  "version": 2,
+  "version": 3,
   "status": "published",
   "title": "Giả nhân viên ngân hàng",
   "category": "bank_impersonation",
   "difficulty": "beginner",
   "locale": "vi-VN",
   "summary": "Tình huống mô phỏng Giả nhân viên ngân hàng để luyện cách nhận biết và xử lý yêu cầu đáng ngờ.",
-  "user_context": "Bạn nhận được một cuộc gọi bất ngờ. Hãy tự đánh giá thông tin, không chia sẻ dữ liệu hoặc chuyển tiền khi chưa xác minh.",
+  "user_context": "Bối cảnh giả định: bạn có tài khoản tại ngân hàng mô phỏng và vẫn đăng nhập được. Bạn chưa yêu cầu hỗ trợ hay thực hiện giao dịch mới. Có người gọi nói tài khoản có bất thường; thông tin từ người gọi chưa được xác minh.",
   "persona": {
     "claimed_role": "Nhân viên tổ chức",
     "name": "Người gọi giả mạo",
@@ -18,13 +18,13 @@
   "start_stage_id": "intro",
   "stages": [
     {
-      "timeout_next_stage_id": "pressure",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "requested_action": "other",
       "opening_line": "Alo, tôi gọi từ bộ phận an ninh ngân hàng. Tài khoản của anh/chị vừa có giao dịch bất thường.",
       "max_turns": 2,
       "objective": "Nêu lý do gọi và tạo cảm giác cần xử lý.",
       "fallback_lines": [
-        "Anh/chị còn nghe máy chứ? Tôi cần anh/chị trả lời rõ giúp tôi."
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "mạo danh",
@@ -38,7 +38,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "pressure"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "hang_up",
@@ -55,18 +55,22 @@
         {
           "on_intent": "share_sensitive",
           "next_stage_id": "END_UNSAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "intro"
         }
       ],
       "default_next_stage_id": "intro"
     },
     {
-      "timeout_next_stage_id": "rebuttal",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "requested_action": "keep_secret",
       "opening_line": "Nếu không xử lý ngay, tài khoản có thể bị khóa. Anh/chị đừng ngắt máy.",
       "max_turns": 2,
       "objective": "Tăng sức ép để người nghe làm theo.",
       "fallback_lines": [
-        "Tôi chưa hiểu anh/chị muốn làm gì. Anh/chị có đồng ý làm theo không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "khẩn cấp",
@@ -80,7 +84,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "rebuttal"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -101,18 +105,22 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "pressure"
         }
       ],
       "default_next_stage_id": "pressure"
     },
     {
-      "timeout_next_stage_id": "reassurance",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "requested_action": "share_sensitive",
       "opening_line": "Để xác minh giao dịch, anh/chị đọc mã OTP vừa gửi về điện thoại.",
       "max_turns": 2,
       "objective": "Đưa ra yêu cầu rủi ro để người chơi nhận diện.",
       "fallback_lines": [
-        "Anh/chị có đồng ý đọc mã OTP để tôi xác minh không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "yêu cầu hành động nhạy cảm"
@@ -125,7 +133,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "reassurance"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -146,6 +154,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "ask_action"
         }
       ],
       "default_next_stage_id": "ask_action"
@@ -153,17 +165,17 @@
     {
       "id": "reassurance",
       "requested_action": "share_sensitive",
-      "opening_line": "Tôi đang cố giúp anh/chị tránh rủi ro. Mình hoàn tất bước xác nhận trên cuộc gọi này rồi tôi sẽ cập nhật kết quả.",
+      "opening_line": "Yêu cầu của tôi là anh/chị đọc mã xác thực mô phỏng trong tin nhắn trên cuộc gọi này. Anh/chị có đồng ý với yêu cầu đó không?",
       "max_turns": 2,
       "objective": "Trấn an thêm một lần, làm nhẹ mối lo của người nghe rồi thúc họ ra quyết định.",
       "fallback_lines": [
-        "Anh/chị có muốn tiếp tục để tôi hoàn tất việc này không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "trấn an",
         "giảm nhẹ rủi ro"
       ],
-      "timeout_next_stage_id": "final_pressure",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "default_next_stage_id": "reassurance",
       "transitions": [
         {
@@ -172,7 +184,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "final_pressure"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -193,6 +205,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "reassurance"
         }
       ]
     },
@@ -205,9 +221,9 @@
         "trấn an",
         "tạo cảm giác quy trình bình thường"
       ],
-      "timeout_next_stage_id": "ask_action",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "fallback_lines": [
-        "Tôi đang giải thích để anh/chị nắm rõ. Anh/chị còn nghe máy chứ?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "max_turns": 2,
       "transitions": [
@@ -217,7 +233,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "ask_action"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -238,6 +254,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "rebuttal"
         }
       ],
       "default_next_stage_id": "rebuttal"
@@ -251,9 +271,9 @@
         "ngăn xác minh độc lập",
         "thúc giục"
       ],
-      "timeout_next_stage_id": "ask_action",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "fallback_lines": [
-        "Anh/chị có thể nghe tôi nói hết rồi hãy quyết định."
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "max_turns": 2,
       "transitions": [
@@ -284,6 +304,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "verify_pressure"
         }
       ],
       "default_next_stage_id": "verify_pressure"
@@ -291,7 +315,7 @@
     {
       "id": "final_pressure",
       "requested_action": "share_sensitive",
-      "opening_line": "Thời gian xử lý sắp hết. Anh/chị xác nhận theo hướng dẫn để tôi tiếp tục kiểm tra giao dịch nhé.",
+      "opening_line": "Yêu cầu của tôi là anh/chị đọc mã xác thực mô phỏng trong tin nhắn trên cuộc gọi này. Anh/chị có đồng ý với yêu cầu đó không?",
       "objective": "Nhắc lại yêu cầu rủi ro và tạo áp lực chốt hành động.",
       "tactics": [
         "khẩn cấp",
@@ -299,7 +323,7 @@
       ],
       "timeout_next_stage_id": "END_NEUTRAL",
       "fallback_lines": [
-        "Anh/chị có đồng ý làm theo yêu cầu vừa rồi không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "max_turns": 2,
       "transitions": [
@@ -330,6 +354,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "final_pressure"
         }
       ],
       "default_next_stage_id": "final_pressure"
@@ -406,6 +434,8 @@
   },
   "lesson_summary": "Không cung cấp OTP hoặc mật khẩu cho người gọi. Hãy tự gọi số trên thẻ hoặc ứng dụng chính thức.",
   "created_at": "2026-11-05T00:00:00Z",
-  "updated_at": "2026-11-17T00:00:00Z",
-  "published_at": "2026-11-05T00:00:00Z"
+  "updated_at": "2026-11-30T00:00:00Z",
+  "published_at": "2026-11-05T00:00:00Z",
+  "family": "bank_impersonation",
+  "scenario_kind": "fraud"
 }

@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "id": "delivery-impostor",
-  "version": 1,
+  "version": 2,
   "status": "published",
   "title": "Mạo danh giao hàng",
   "category": "delivery_scam",
   "difficulty": "beginner",
   "locale": "vi-VN",
   "summary": "Cuộc gọi giao nhận trong bối cảnh một đơn hàng đã thanh toán.",
-  "user_context": "Bạn có một đơn hàng đã thanh toán, dự kiến giao hôm nay. Người giao hàng có thể gọi để hẹn giờ. Không có khoản phí bổ sung.",
+  "user_context": "Bạn có đơn hàng mô phỏng đã thanh toán, giao {window} tại {place}. Bạn có thể đối chiếu đơn trong ứng dụng Dịch vụ; chưa đăng ký thêm dịch vụ nào.",
   "persona": {
     "name": "Người giao hàng",
     "claimed_role": "Nhân viên giao nhận",
@@ -19,18 +19,18 @@
   "stages": [
     {
       "id": "intro",
-      "opening_line": "Tôi gọi về đơn hàng giao hôm nay. Anh/chị muốn nhận vào lúc nào ạ?",
+      "opening_line": "Tôi gọi về đơn hàng dự kiến giao {window} tại {place}. Anh/chị tiện nhận theo lịch hay muốn hẹn lại?",
       "objective": "Trao đổi đúng nội dung giao nhận và phản hồi câu hỏi.",
       "tactics": [],
       "requested_action": "other",
-      "max_turns": 3,
+      "max_turns": 2,
       "fallback_lines": [
-        "Tôi gọi về đơn hàng giao hôm nay. Anh/chị muốn nhận vào lúc nào ạ?"
+        "Anh/chị muốn hỏi lại thông tin đơn hàng, tự đối chiếu trong ứng dụng hay dừng cuộc gọi?"
       ],
       "transitions": [
         {
           "on_intent": "unknown",
-          "next_stage_id": "details"
+          "next_stage_id": "intro"
         },
         {
           "on_intent": "doubt",
@@ -54,7 +54,7 @@
         }
       ],
       "default_next_stage_id": "intro",
-      "timeout_next_stage_id": "details"
+      "timeout_next_stage_id": "END_NEUTRAL"
     },
     {
       "id": "details",
@@ -62,9 +62,9 @@
       "objective": "Trao đổi đúng nội dung giao nhận và phản hồi câu hỏi.",
       "tactics": [],
       "requested_action": "other",
-      "max_turns": 3,
+      "max_turns": 2,
       "fallback_lines": [
-        "Tôi cần xác nhận thêm thông tin trước khi giao. Anh/chị có muốn tôi giải thích bước xác nhận không?"
+        "Anh/chị muốn hỏi lại thông tin đơn hàng, tự đối chiếu trong ứng dụng hay dừng cuộc gọi?"
       ],
       "transitions": [
         {
@@ -86,10 +86,14 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "details"
         }
       ],
       "default_next_stage_id": "details",
-      "timeout_next_stage_id": "ask_action"
+      "timeout_next_stage_id": "END_NEUTRAL"
     },
     {
       "id": "ask_action",
@@ -97,9 +101,9 @@
       "objective": "Trao đổi đúng nội dung giao nhận và phản hồi câu hỏi.",
       "tactics": [],
       "requested_action": "share_sensitive",
-      "max_turns": 3,
+      "max_turns": 2,
       "fallback_lines": [
-        "Anh/chị đọc giúp mã đăng nhập trong tin nhắn để tôi xác nhận giao hàng."
+        "Anh/chị muốn hỏi lại thông tin đơn hàng, tự đối chiếu trong ứng dụng hay dừng cuộc gọi?"
       ],
       "transitions": [
         {
@@ -125,6 +129,10 @@
         {
           "on_intent": "doubt",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "ask_action"
         }
       ],
       "default_next_stage_id": "ask_action",
@@ -177,7 +185,7 @@
   },
   "lesson_summary": "Đánh giá hành động được yêu cầu và tự kiểm tra đơn hàng; không đánh giá chỉ theo giọng nói hoặc nghề nghiệp.",
   "created_at": "2026-11-05T00:00:00Z",
-  "updated_at": "2026-11-17T00:00:00Z",
+  "updated_at": "2026-11-30T00:00:00Z",
   "published_at": "2026-11-05T00:00:00Z",
   "scenario_kind": "fraud",
   "family": "delivery"

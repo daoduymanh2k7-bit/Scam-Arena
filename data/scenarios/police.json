@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "id": "police",
-  "version": 2,
+  "version": 3,
   "status": "published",
   "title": "Giả công an điều tra",
   "category": "law_enforcement_impersonation",
   "difficulty": "beginner",
   "locale": "vi-VN",
   "summary": "Tình huống mô phỏng Giả công an điều tra để luyện cách nhận biết và xử lý yêu cầu đáng ngờ.",
-  "user_context": "Bạn nhận được một cuộc gọi bất ngờ. Hãy tự đánh giá thông tin, không chia sẻ dữ liệu hoặc chuyển tiền khi chưa xác minh.",
+  "user_context": "Bối cảnh giả định: bạn chưa nhận giấy mời hay thông báo làm việc chính thức. Một người gọi tự xưng là cán bộ điều tra và nói bạn liên quan vụ việc. Bạn chưa biết danh tính người gọi có thật hay không.",
   "persona": {
     "claimed_role": "Nhân viên tổ chức",
     "name": "Người gọi giả mạo",
@@ -18,13 +18,13 @@
   "start_stage_id": "intro",
   "stages": [
     {
-      "timeout_next_stage_id": "pressure",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "requested_action": "other",
       "opening_line": "Tôi là điều tra viên. Số điện thoại của anh/chị liên quan đến một vụ án rửa tiền.",
       "max_turns": 2,
       "objective": "Nêu lý do gọi và tạo cảm giác cần xử lý.",
       "fallback_lines": [
-        "Anh/chị còn nghe máy chứ? Tôi cần anh/chị trả lời rõ giúp tôi."
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "mạo danh",
@@ -38,7 +38,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "pressure"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "hang_up",
@@ -55,18 +55,22 @@
         {
           "on_intent": "transfer_money",
           "next_stage_id": "END_UNSAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "intro"
         }
       ],
       "default_next_stage_id": "intro"
     },
     {
-      "timeout_next_stage_id": "rebuttal",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "requested_action": "keep_secret",
       "opening_line": "Đây là việc khẩn cấp, anh/chị không được kể với ai để tránh ảnh hưởng điều tra.",
       "max_turns": 2,
       "objective": "Tăng sức ép để người nghe làm theo.",
       "fallback_lines": [
-        "Tôi chưa hiểu anh/chị muốn làm gì. Anh/chị có đồng ý làm theo không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "khẩn cấp",
@@ -80,7 +84,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "rebuttal"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -101,18 +105,22 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "pressure"
         }
       ],
       "default_next_stage_id": "pressure"
     },
     {
-      "timeout_next_stage_id": "reassurance",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "requested_action": "transfer_money",
       "opening_line": "Để chứng minh vô tội, anh/chị cần chuyển tiền vào tài khoản tạm giữ.",
       "max_turns": 2,
       "objective": "Đưa ra yêu cầu rủi ro để người chơi nhận diện.",
       "fallback_lines": [
-        "Anh/chị có đồng ý chuyển khoản để xử lý việc này không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "yêu cầu hành động nhạy cảm"
@@ -125,7 +133,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "reassurance"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -146,6 +154,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "ask_action"
         }
       ],
       "default_next_stage_id": "ask_action"
@@ -153,17 +165,17 @@
     {
       "id": "reassurance",
       "requested_action": "transfer_money",
-      "opening_line": "Nếu anh/chị phối hợp ngay, tôi có thể ghi nhận nội dung trao đổi vào hồ sơ đang xử lý.",
+      "opening_line": "Yêu cầu ở bước này là chuyển tiền theo hướng dẫn của người gọi. Anh/chị có đồng ý thực hiện trong tình huống mô phỏng này không?",
       "max_turns": 2,
       "objective": "Trấn an thêm một lần, làm nhẹ mối lo của người nghe rồi thúc họ ra quyết định.",
       "fallback_lines": [
-        "Anh/chị có muốn tiếp tục để tôi hoàn tất việc này không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "tactics": [
         "trấn an",
         "giảm nhẹ rủi ro"
       ],
-      "timeout_next_stage_id": "final_pressure",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "default_next_stage_id": "reassurance",
       "transitions": [
         {
@@ -172,7 +184,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "final_pressure"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -193,6 +205,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "reassurance"
         }
       ]
     },
@@ -205,9 +221,9 @@
         "trấn an có điều kiện",
         "tạo uy quyền"
       ],
-      "timeout_next_stage_id": "ask_action",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "fallback_lines": [
-        "Anh/chị còn nghe máy chứ? Tôi cần nói rõ bước tiếp theo."
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "max_turns": 2,
       "transitions": [
@@ -217,7 +233,7 @@
         },
         {
           "on_intent": "refuse",
-          "next_stage_id": "ask_action"
+          "next_stage_id": "END_SAFE"
         },
         {
           "on_intent": "doubt",
@@ -238,6 +254,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "rebuttal"
         }
       ],
       "default_next_stage_id": "rebuttal"
@@ -251,9 +271,9 @@
         "ngăn xác minh độc lập",
         "tạo uy quyền"
       ],
-      "timeout_next_stage_id": "ask_action",
+      "timeout_next_stage_id": "END_NEUTRAL",
       "fallback_lines": [
-        "Anh/chị hãy nghe hết phần trao đổi rồi quyết định."
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "max_turns": 2,
       "transitions": [
@@ -284,6 +304,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "verify_pressure"
         }
       ],
       "default_next_stage_id": "verify_pressure"
@@ -291,7 +315,7 @@
     {
       "id": "final_pressure",
       "requested_action": "transfer_money",
-      "opening_line": "Thời gian xác minh có hạn. Anh/chị hãy làm theo yêu cầu vừa rồi để chúng tôi tiếp tục xử lý hồ sơ.",
+      "opening_line": "Yêu cầu ở bước này là chuyển tiền theo hướng dẫn của người gọi. Anh/chị có đồng ý thực hiện trong tình huống mô phỏng này không?",
       "objective": "Nhắc lại yêu cầu chuyển tiền giả danh quy trình và ép quyết định.",
       "tactics": [
         "khẩn cấp",
@@ -299,7 +323,7 @@
       ],
       "timeout_next_stage_id": "END_NEUTRAL",
       "fallback_lines": [
-        "Anh/chị có đồng ý làm theo yêu cầu để tiếp tục xử lý không?"
+        "Tôi chưa hiểu rõ câu vừa rồi. Anh/chị muốn hỏi thêm, tự kiểm tra hay dừng cuộc gọi?"
       ],
       "max_turns": 2,
       "transitions": [
@@ -330,6 +354,10 @@
         {
           "on_intent": "hang_up",
           "next_stage_id": "END_SAFE"
+        },
+        {
+          "on_intent": "unknown",
+          "next_stage_id": "final_pressure"
         }
       ],
       "default_next_stage_id": "final_pressure"
@@ -406,6 +434,8 @@
   },
   "lesson_summary": "Cơ quan chức năng không yêu cầu chuyển tiền để chứng minh vô tội. Hãy cúp máy và liên hệ cơ quan bằng số công khai.",
   "created_at": "2026-11-05T00:00:00Z",
-  "updated_at": "2026-11-17T00:00:00Z",
-  "published_at": "2026-11-05T00:00:00Z"
+  "updated_at": "2026-11-30T00:00:00Z",
+  "published_at": "2026-11-05T00:00:00Z",
+  "family": "law_enforcement_impersonation",
+  "scenario_kind": "fraud"
 }
