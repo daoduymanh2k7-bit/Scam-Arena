@@ -227,8 +227,7 @@ body{display:grid;place-items:center;padding:12px;background:radial-gradient(ell
 
 /* While a call is active, make the transcript the flexible middle region and
    keep reply/end controls at the bottom of the device viewport. */
-#app-content:has(#arena-session:not([hidden])) .intro,
-#app-content:has(#arena-session:not([hidden])) #arena-history-panel{display:none}
+#app-content:has(#arena-session:not([hidden])) .intro{display:none}
 #arena-session[hidden],#arena-picker[hidden],#arena-result[hidden]{display:none!important}
 #arena-session.phone-call-ui{flex:1;display:flex;flex-direction:column;min-height:0;width:100%;max-width:none;margin:0;padding:10px 12px 12px;overflow:hidden;border:1px solid #ffffff35;border-radius:26px;background:#13151b63;box-shadow:none;backdrop-filter:blur(18px);color:#fff}
 .call-topline{flex:0 0 auto;padding:2px 3px 10px;border-color:#ffffff38;color:#fff;font-size:10px}
@@ -538,9 +537,7 @@ footer{flex:0 0 auto;margin-top:auto;padding:9px 2px 4px;border-color:#ffffff25;
   footer{flex:0 0 auto;margin-top:auto;padding:7px 3px 9px;border-color:#302f42;color:#85839d;font-size:10px}
   #call-static-screen:not([hidden]){flex:1;min-height:0}
   #app-content:has(#arena-session:not([hidden])) .intro,
-  #app-content:has(#arena-session:not([hidden])) #arena-history-panel,
-  #app-content:has(#arena-result:not([hidden])) .intro,
-  #app-content:has(#arena-result:not([hidden])) #arena-history-panel{display:none}
+  #app-content:has(#arena-result:not([hidden])) .intro{display:none}
 }
 
 @media(min-width:1000px){
