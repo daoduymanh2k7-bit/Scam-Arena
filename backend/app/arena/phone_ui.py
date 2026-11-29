@@ -42,6 +42,11 @@ def screen_feedback(payload, action, caller, player, facts):
 
 
 def ground_service_line(text, payload, facts):
+    from app.arena.turn_handoff import promises_unperformed_work
+    if payload.get('family') in {'appointment','delivery','support'} and promises_unperformed_work(text):
+        if payload['family']=='delivery':
+            return f"Điểm nhận dự kiến là {facts.get('place','điểm hẹn đã ghi trong ứng dụng')}, {facts.get('window','theo khung giờ đã hẹn')}. Anh/chị muốn giữ lịch này hay đề xuất thời gian khác?"
+        return service_ui_line(payload['family'],facts)
     if payload.get('family') in {'appointment','delivery','support'} and unsupported_screen_request(text):
         return service_ui_line(payload['family'],facts)
     return text

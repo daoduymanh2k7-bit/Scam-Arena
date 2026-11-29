@@ -59,7 +59,7 @@ def _parse(body):
     raise ValueError("invalid_json")
 
 
-def request_json(instructions, context, *, max_tokens=400, timeout=None, validate_result=None):
+def request_json(instructions, context, *, max_tokens=400, timeout=None, validate_result=None, model_timeout=None):
     mode = context.get("interaction_mode", "message")
     key, _ = settings(mode)
     if not key:
@@ -71,6 +71,8 @@ def request_json(instructions, context, *, max_tokens=400, timeout=None, validat
     if timeout is not None:
         budget = min(budget, max(.1, timeout))
     per_model = max(.1, float(os.getenv("XAPIKEY_MODEL_TIMEOUT_SECONDS", "6")))
+    if model_timeout is not None:
+        per_model=min(budget,max(.1,float(model_timeout)))
     deadline = time.monotonic() + budget
     # Never share circuit state between credentials, modes or gateways; never log credentials.
     identity = (base_url, mode, hashlib.sha256(key.encode()).hexdigest())

@@ -187,3 +187,15 @@ def reject_intent_candidate(candidate_id: int) -> IntentCandidateActionResponse:
 @router.get("/tip")
 def tip(mistake: str) -> dict[str, str]:
     return {"mistake": mistake, "tip": call_service.tip(mistake)}
+
+
+from pydantic import BaseModel
+
+class ReviewLineRequest(BaseModel):
+    decision: Literal['approved','rejected']
+    expected_status: Literal['legacy','pending','approved','rejected']
+
+@router.post('/admin/lines/{line_id}/review')
+def review_stored_line(line_id:int,body:ReviewLineRequest,user:dict=Depends(require_admin)):
+    from app.arena.line_library import review
+    return review(line_id,body.decision,body.expected_status,user['user_id'])

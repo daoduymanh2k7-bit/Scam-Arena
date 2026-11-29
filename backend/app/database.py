@@ -352,10 +352,27 @@ def _create_dialogue_tables(cursor: Any) -> None:
         );
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS player_text_sample TEXT;
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS cache_context_hash TEXT;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'legacy'
+            CHECK (review_status IN ('legacy','pending','approved','rejected'));
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS depends_on_context BOOLEAN NOT NULL DEFAULT FALSE;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS review_context JSONB;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_model TEXT;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_reason TEXT;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_scope TEXT NOT NULL DEFAULT 'legacy';
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_attempts INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now();
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_lease TEXT;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_lease_until TIMESTAMPTZ;
+        CREATE INDEX IF NOT EXISTS dialogue_lines_pending_judge_idx ON dialogue_lines(judge_next_attempt_at,line_id)
+            WHERE source='llm' AND review_status='pending';
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS reviewed_by TEXT REFERENCES app_users(user_id) ON DELETE SET NULL;
         CREATE INDEX IF NOT EXISTS dialogue_lines_lookup_idx
             ON dialogue_lines (node_id, intent, is_reprompt, player_text_norm);
-        CREATE UNIQUE INDEX IF NOT EXISTS dialogue_lines_unique_llm_text_idx
-            ON dialogue_lines (node_id, COALESCE(intent, ''), is_reprompt, md5(line_text)) WHERE source = 'llm';
+        DROP INDEX IF EXISTS dialogue_lines_unique_llm_text_idx;
+        CREATE UNIQUE INDEX IF NOT EXISTS dialogue_lines_unique_llm_context_idx
+            ON dialogue_lines (node_id, COALESCE(intent, ''), is_reprompt, md5(line_text),
+                COALESCE(cache_context_hash,''), md5(COALESCE(player_text_norm,''))) WHERE source = 'llm';
         DROP INDEX IF EXISTS dialogue_lines_unique_fixed_idx;
         CREATE UNIQUE INDEX IF NOT EXISTS dialogue_lines_unique_fixed_idx
             ON dialogue_lines (node_id, is_reprompt, md5(line_text)) WHERE source = 'fixed';

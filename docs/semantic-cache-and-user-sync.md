@@ -16,9 +16,19 @@ The candidate must be enabled, have nonnegative preference, and match the same t
 
 Similarity is considered only for clear refusal, compliance, doubt and hang-up intents. Short acknowledgements, questions, conditions, numbers, redacted inputs, sensitive-code references and conflicting negations do not use semantic reuse. A cosine threshold is a filter, not a probability or correctness guarantee. Some valid paraphrases intentionally miss the cache and go to the LLM. The matching layer does not change intent classification, scoring or scenario transitions.
 
-A stored summary, older unsummarized history or available simulated messages forces contextual generation. Legacy rows without a context fingerprint remain stored but are excluded from automatic reuse; new eligible generations gradually populate the safer cache. Reused lines carry `cache_semantic` provenance. Negative feedback and regeneration continue to reduce preference so those lines are not selected.
+Every newly validated LLM reply, including regenerated alternatives and replies dependent on summaries, simulated messages or app checks, is archived in `dialogue_lines` with `review_status=pending`. Storage does not authorize reuse. The background judge automatically processes them using the message-mode X-APIKEY credentials, model and configured failover order. Admins only inspect decisions, model, reason, attempt count and eligibility percentages under Scenarios → Saved LLM replies. No manual approval is required. The optional existing admin API remains available for maintenance.
 
-No Qdrant service, vector database, training table or new account table is added. Two nullable columns on `dialogue_lines` retain the eligible player sample and context hash; the existing `call_turns.line_source` constraint also accepts semantic reuse.
+The worker claims one durable database job every 15 seconds per process with `FOR UPDATE SKIP LOCKED`, a 120-second lease and a token guarding stale completions. It releases database locks before the external request. Requests have up to 30 seconds total (also capped by `XAPIKEY_TIMEOUT_SECONDS`) and up to 20 seconds per model, without changing foreground request timeouts. API errors, invalid JSON and uncertain verdicts retry after five minutes, at most three attempts; exhausted or interrupted final attempts are excluded automatically. `LINE_REVIEW_ENABLED=false` disables processing. Missing message credentials leave pending rows excluded from reuse.
+
+Each judge sees a bounded masked snapshot of the actual generation context, not API keys or private OTP bodies. It must return six strict boolean criteria and an approved/rejected/uncertain decision. Approval requires every criterion to pass plus current technical checks. Criteria, grounded context and step checks cover response relevance, contradictions, unimplemented screens, unsupported facts, dangling promises and wrong endings. Candidate/dialogue text is explicitly untrusted. AI judgments are fallible; tests of workflow do not establish real-model evaluation accuracy.
+
+AI decisions record model, reason, exact/semantic scope and timestamp; feedback, prompt and active scenario version are rechecked before committing approval. Context-dependent replies always have exact scope. Context-free replies may receive semantic scope. Exact-scope rows cannot enter semantic lookup. A failure to persist the archive does not lose the current valid reply.
+
+Pending and rejected rows are excluded from automatic lookup. Approved contextual rows require an exact normalized player input and identical full context fingerprint; semantic matching remains disabled for these contexts. Legacy rows retain their previous technical checks and are not labelled human-approved. Missing fingerprints, unknown intents, outdated prompts, disabled rows and negative preference remain blockers. A repeated generation with the same text, node, intent, reprompt, input key and context is deduplicated; the same wording in a different context has an independent row and review decision. Archiving does not increment historical reuse counts.
+
+A failed archive write does not discard the valid generated reply. Storage adds no LLM request; automated review adds bounded message-model API usage in the background. Old conversation history is not automatically backfilled into the reuse library because its original prompt/context keys may be missing. Negative feedback and regeneration still lower preference independently of admin approval.
+
+No Qdrant service, vector database, training table or new account table is added. The existing `dialogue_lines` table stores masked player samples, context hashes, review status and reviewer metadata; the existing `call_turns.line_source` constraint also accepts semantic reuse.
 
 ## Account list
 
@@ -34,9 +44,10 @@ Localhost and the public VPS use different databases. Reloading does not synchro
 python -m pytest backend/tests/test_semantic_cache.py backend/tests/test_line_generator.py backend/tests/test_service_status.py -q
 docker exec scam-arena python backend/tools/check_user_management.py
 docker exec scam-arena python backend/tools/check_semantic_cache.py
+docker exec scam-arena python backend/tools/check_line_library.py
 ```
 
-Both integration tools create and remove disposable databases. The semantic check uses the real local model, mocks only LLM generation and confirms that negation, changed facts, memory and downvoted lines cannot reuse an earlier reply.
+These integration tools create and remove disposable databases. The semantic check uses the real local model, mocks only LLM generation and confirms that negation, changed facts, memory and downvoted lines cannot reuse an earlier reply.
 
 For production account investigation, this command is read-only and does not print keys, password hashes or conversation contents:
 

@@ -32,6 +32,8 @@ def run():
         with patch.object(lg,'_config',return_value=(True,True,'fixture','semantic-test',5,1)),patch.object(lg,'_request_line',return_value=node['line_text']) as generate:
             first=resolve('Tôi đồng ý tiếp tục cuộc gọi')
             assert first.source=='llm',first
+            with database.get_connection_pool().connection() as c:
+                c.execute("UPDATE dialogue_lines SET review_status='approved' WHERE line_id=%s",(first.line_id,))
             same=resolve('Tôi chấp nhận tiếp tục cuộc gọi')
             assert same.source=='cache_semantic' and same.line_id==first.line_id,same
             assert generate.call_count==1

@@ -71,7 +71,9 @@ def list_admin_scenario_graphs() -> list[dict[str, Any]]:
                             'line_id',l.line_id,'line_text',l.line_text,'source',l.source,
                             'intent',l.intent,'is_reprompt',l.is_reprompt,'enabled',l.enabled,
                             'preference_score',l.preference_score,'model',l.model,'prompt_version',l.prompt_version,
-                            'use_count',l.use_count,'created_at',l.created_at,
+                            'use_count',l.use_count,'created_at',l.created_at,'review_status',l.review_status,
+                            'depends_on_context',l.depends_on_context,'reviewed_at',l.reviewed_at,
+                            'judge_model',l.judge_model,'judge_reason',l.judge_reason,'judge_scope',l.judge_scope,'judge_attempts',l.judge_attempts,
                             'has_context',COALESCE(l.cache_context_hash,'')<>'',
                             'has_match_key',COALESCE(l.player_text_norm,'')<>''
                           ) ORDER BY l.source,l.intent NULLS FIRST,l.is_reprompt,l.line_id)

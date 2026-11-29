@@ -96,8 +96,10 @@ def test_future_summary_not_used_for_regeneration_and_gap_is_included():
     assert pool.sql[0][1] == ("session", 4) and "covered_turn<%s" in pool.sql[0][0]
 
 
-def test_contextual_line_bypasses_shared_cache_and_is_not_published():
+def test_contextual_line_is_archived_pending_and_not_automatically_reused():
     def handler(sql, many):
+        if "FROM dialogue_lines" in sql:return [] if many else None
+        if "INSERT INTO dialogue_lines" in sql:return {"line_id":77}
         if "AS payload" in sql: return {"payload": {"title": "Mô phỏng", "persona": {}}}
         if "SELECT node_key" in sql: return {"objective": "Hỏi rõ", "requested_action": "other"}
         if "SELECT turn_no" in sql: return [{"turn_no": 5, "user_text_masked": "Không", "intent": "refuse", "bot_reply_text": "Đã rõ"}]
@@ -108,9 +110,10 @@ def test_contextual_line_bypasses_shared_cache_and_is_not_published():
          patch.object(lines, "memory_context", return_value={"conversation_summary": "Người chơi đã từ chối."}), \
          patch.object(lines, "_request_line", return_value="Bạn muốn làm rõ điều gì?") as generate:
         result = lines.resolve_bot_line(scenario_id=1,session_id="s",target_node=2,intent="refuse",user_text_masked="Không",fixed_text="Fixed reply.",is_reprompt=False)
-    assert result.source == "llm" and result.line_id is None
+    assert result.source == "llm" and result.line_id == 77
     assert generate.call_args.args[0]["conversation_summary"]
-    assert not any("INSERT INTO dialogue_lines" in q or "player_text_norm=%s" in q for q, _ in pool.sql)
+    assert any("INSERT INTO dialogue_lines" in q and "'pending'" in q for q, _ in pool.sql)
+    assert all("review_status='approved'" in q for q,_ in pool.sql if "FROM dialogue_lines" in q)
 
 
 def test_summary_view_is_private_to_session_owner():

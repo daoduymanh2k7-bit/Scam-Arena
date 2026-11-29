@@ -43,9 +43,14 @@ async def lifespan(_: FastAPI):
     voice_warmup=asyncio.create_task(_warm_voice())
     from app.arena.semantic_cache import warmup as warm_semantic
     semantic_warmup=asyncio.create_task(asyncio.to_thread(warm_semantic))
+    from app.arena.line_judge import worker as review_worker
+    reply_judge=asyncio.create_task(review_worker())
     try:
         yield
     finally:
+        reply_judge.cancel()
+        with suppress(asyncio.CancelledError):
+            await reply_judge
         from app.arena.conversation_memory import stop_worker
         await asyncio.to_thread(stop_worker)
         warmup.cancel()

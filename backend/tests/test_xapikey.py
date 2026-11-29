@@ -173,3 +173,17 @@ def test_empty_fallback_list_keeps_single_model(monkeypatch):
     with patch.object(xapikey_client,"urlopen",side_effect=TimeoutError()) as send:
         with pytest.raises(RuntimeError):xapikey_client.request_json("test",{"interaction_mode":"call"})
     assert send.call_count==1
+
+def test_background_model_timeout_override_does_not_change_foreground_default(monkeypatch):
+    monkeypatch.setenv('XAPIKEY_MESSAGE_API_KEY','timeout-test-key')
+    monkeypatch.setenv('XAPIKEY_MESSAGE_MODEL','timeout-test-model')
+    monkeypatch.setenv('XAPIKEY_TIMEOUT_SECONDS','15')
+    monkeypatch.setenv('XAPIKEY_MODEL_TIMEOUT_SECONDS','6')
+    body={'choices':[{'message':{'content':'{"ok":true}'}}]}
+    with patch.object(xapikey_client,'urlopen',side_effect=lambda *a,**kw:BytesIO(json.dumps(body).encode())) as request:
+        xapikey_client.request_json('JSON',{'interaction_mode':'message'})
+        assert request.call_args.kwargs['timeout']==6
+        xapikey_client.request_json('JSON',{'interaction_mode':'message'},timeout=30,model_timeout=20)
+        assert 10<request.call_args.kwargs['timeout']<=15
+        xapikey_client.request_json('JSON',{'interaction_mode':'message'})
+        assert request.call_args.kwargs['timeout']==6

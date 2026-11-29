@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/call-preview.css?v=briefing-1">
   <link rel="stylesheet" href="/css/message-chat.css?v=1">
   <link rel="stylesheet" href="/css/sidebar.css?v=5">
-  <link rel="stylesheet" href="/css/admin-line-library.css?v=1">
+  <link rel="stylesheet" href="/css/admin-line-library.css?v=review-2">
   <link rel="stylesheet" href="/css/user-admin.css?v=2">
   <link rel="stylesheet" href="/css/light-theme.css?v=1">
   <link rel="stylesheet" href="/css/data-review.css?v=1">
@@ -92,11 +92,11 @@
 
     <dialog id="admin-llm-dialog" class="help-dialog admin-lines-dialog llm-library-dialog" aria-labelledby="admin-llm-title">
       <div class="help-heading"><div><p class="eyebrow">KHO LỜI THOẠI LLM</p><h2 id="admin-llm-title">Câu LLM đã lưu</h2></div><button id="admin-llm-close" class="help-close" type="button" aria-label="Đóng kho lời thoại">×</button></div>
-      <p class="llm-library-note">Danh sách câu LLM đã lưu. Đạt kiểm tra tự động chưa có nghĩa là đã được người duyệt. Khi dùng lại, hệ thống vẫn kiểm tra ý định, bước và bối cảnh hội thoại.</p>
+      <p class="llm-library-note">Câu LLM mới được lưu và tự động đánh giá ở nền bằng model của phần nhắn tin. AI duyệt hoặc loại; bạn không cần duyệt thủ công. API lỗi sẽ thử lại tối đa 3 lần; câu chưa chắc chắn không được dùng lại. Khi dùng lại, hệ thống vẫn kiểm tra ý định, bước và bối cảnh hội thoại.</p>
       <details class="llm-library-guide"><summary>Hệ thống kiểm tra những gì?</summary><ul><li>Độ dài 5–300 ký tự; không chứa liên kết, email, dãy số từ 4 chữ số, khối mã hoặc chỉ lặp lại câu người chơi.</li><li>Kiểm tra theo bối cảnh: đúng thao tác và chủ đề, không yêu cầu màn hình chưa hỗ trợ, không kết thúc sai bước.</li><li>Dùng lại còn cần đúng phiên bản prompt, cùng node, ý định và bối cảnh; không chọn câu đã tắt hoặc bị giảm ưu tiên xuống âm.</li><li>“Đủ điều kiện sơ bộ” không bảo đảm câu sẽ được chọn. Các câu phụ thuộc bộ nhớ hoặc thông báo riêng có thể vẫn phải gọi LLM.</li></ul></details>
       <form id="admin-llm-filters" class="llm-library-filters">
         <label>Tìm lời thoại<input id="admin-llm-search" type="search" placeholder="Nhập nội dung cần tìm…" maxlength="200"></label>
-        <label>Trạng thái<select id="admin-llm-state"><option value="all">Tất cả câu LLM đã lưu</option><option value="candidate">Đủ điều kiện sơ bộ</option><option value="blocked">Chưa đủ điều kiện dùng lại</option></select></label>
+        <label>Trạng thái<select id="admin-llm-state"><option value="all">Tất cả câu LLM đã lưu</option><option value="pending">Chờ AI đánh giá</option><option value="approved">Đã duyệt</option><option value="rejected">Đã từ chối</option><option value="candidate">Đủ điều kiện sơ bộ</option><option value="blocked">Chưa đủ điều kiện dùng lại</option></select></label>
         <button id="admin-llm-refresh" type="button" class="admin-small-button">Tải lại</button>
       </form>
       <p id="admin-llm-status" class="llm-library-note" role="status"></p>
@@ -467,7 +467,7 @@
   <script src="/js/app-mode.js?v=phone-home-1"></script>
   <script src="/js/help.js?v=workspace-1"></script>
   <script src="/js/sidebar.js?v=4"></script>
-  <script src="/js/admin-line-library.js?v=1"></script>
+  <script src="/js/admin-line-library.js?v=judge-1"></script>
   <script src="/js/admin-graph.js?v=llm-library-1"></script>
   <script src="/js/rasa-review.js?v=workspace-1"></script>
   <script src="/js/user-admin.js?v=users-sync-1"></script>

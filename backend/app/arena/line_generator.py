@@ -49,6 +49,8 @@ def validate_line(text, player_text='', context=None):
     if re.search(r'https?://|www\.|\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\d{4,}',text,re.I): return None
     if re.search(r'\b(?:tôi là (?:một )?ai|mô hình ngôn ngữ|trợ lý ai|as an ai)\b',text,re.I): return None
     if '```' in text or text.strip().casefold()==player_text.strip().casefold(): return None
+    from app.arena.turn_handoff import promises_unperformed_work
+    if promises_unperformed_work(text): return None
     if context:
         from app.arena.service_completion import service_line_matches_step
         if not service_line_matches_step(text,context): return None
@@ -294,41 +296,50 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
             params=(scenario_id,target_node,intent,is_reprompt,version)
             # An unclear reply can mean different things in different conversations.
             # Give the LLM the current context before falling back to stored lines.
+            if has_memory and norm and intent!='unknown':
+                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status='approved' AND enabled AND preference_score>=0 AND cache_context_hash=%s ORDER BY preference_score DESC,line_id LIMIT 1",params[1:]+(norm,fingerprint))
+                cached=cur.fetchone()
+                if cached and validate_line(cached['line_text'],user_text_masked,context):return _use(cur,cached,'cache_exact',start)
             if not has_memory:
                 if norm and intent != 'unknown' and not has_memory:
-                    cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND enabled AND preference_score >= 0 AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 1",params[1:]+(norm,fingerprint)); row=cur.fetchone()
+                    cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND preference_score >= 0 AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 1",params[1:]+(norm,fingerprint)); row=cur.fetchone()
                     if row and row.get('cache_context_hash')==fingerprint and validate_line(row['line_text'],user_text_masked,context): return _use(cur,row,'cache_exact',start)
-                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",params[1:]+(fingerprint,)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
+                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",params[1:]+(fingerprint,)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
                 prev=None
                 cur.execute("SELECT bot_reply_text FROM call_turns WHERE session_id=%s ORDER BY turn_no DESC LIMIT 1",(session_id,)); p=cur.fetchone(); prev=p['bot_reply_text'] if p else None
                 if norm and intent != 'unknown':
-                    similar=semantic_match(user_text_masked,rows,intent)
+                    similar=semantic_match(user_text_masked,[r for r in rows if not r.get('depends_on_context') and r.get('judge_scope')!='exact'],intent)
                     if similar and similar['line_text']!=prev:return _use(cur,similar,'cache_semantic',start)
         line=validate_line(_request_line(context or {'sample_line':fixed_text,'intent':intent,'player_text':user_text_masked},model,timeout),user_text_masked,context)
         if not line: raise ValueError('invalid line')
-        if has_memory:
-            return LineResult(line,None,'llm',int((time.monotonic()-start)*1000))
-        with get_connection_pool().connection() as c, c.cursor() as cur:
-            cur.execute("INSERT INTO dialogue_lines(node_id,intent,is_reprompt,player_text_norm,player_text_sample,cache_context_hash,line_text,source,model,prompt_version) VALUES(%s,%s,%s,%s,%s,%s,%s,'llm',%s,%s) ON CONFLICT DO NOTHING RETURNING line_id",(target_node,intent,is_reprompt,norm,user_text_masked if norm else None,fingerprint,line,context.get('_generated_model',model),version)); got=cur.fetchone()
-            if got:return LineResult(line,got['line_id'],'llm',int((time.monotonic()-start)*1000))
-            cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
-            if norm and not has_memory:
-                similar=semantic_match(user_text_masked,rows,intent)
-                if similar:return _use(cur,similar,'cache_semantic',start)
-        return LineResult(line,None,'llm',int((time.monotonic()-start)*1000))
+        line_id=_archive_generated(target_node,intent,is_reprompt,line,context,version,norm,fingerprint,has_memory,model)
+        return LineResult(line,line_id,'llm',int((time.monotonic()-start)*1000))
     except Exception as exc:
         log.warning('Generated line unavailable: %s',exc)
         if not fingerprint or intent == 'unknown' or (context and (context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'))): return fixed
         try:
             with get_connection_pool().connection() as c,c.cursor() as cur:
-                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
+                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
                 cur.execute("SELECT bot_reply_text FROM call_turns WHERE session_id=%s ORDER BY turn_no DESC LIMIT 1",(session_id,)); prev=cur.fetchone()
                 if norm:
                     exact=next((r for r in rows if r.get('player_text_norm')==norm and r.get('preference_score',0)>=0),None)
-                    similar=exact or semantic_match(user_text_masked,rows,intent)
+                    similar=exact or semantic_match(user_text_masked,[r for r in rows if not r.get('depends_on_context') and r.get('judge_scope')!='exact'],intent)
                     if similar:return _use(cur,similar,'cache_exact' if exact else 'cache_semantic',start)
         except Exception as cache_exc: log.warning('Line cache unavailable: %s',cache_exc)
         return fixed
+
+def _archive_generated(node,intent,reprompt,line,context,version,norm,fingerprint,dependent,model):
+    from app.arena.line_library import store_generated
+    from app.arena.line_judge import snapshot
+    try:
+        with get_connection_pool().connection() as c,c.cursor() as cur:
+            return store_generated(cur,node_id=node,intent=intent,is_reprompt=reprompt,line=line,
+                model=context.get('_generated_model',model),version=version,norm=norm,fingerprint=fingerprint,
+                depends_on_context=dependent,sample=context.get("player_text") if norm else None,review_context=snapshot(context))
+    except Exception as exc:
+        log.warning('Could not archive generated line: %s',type(exc).__name__)
+        return None
+
 
 def _use(cur,row,source,start):
     cur.execute('UPDATE dialogue_lines SET use_count=use_count+1 WHERE line_id=%s',(row['line_id'],))
@@ -399,23 +410,8 @@ def regenerate_line_for_turn(*,session_id,turn_no,old_line_id=None,user_id):
         if row['bot_reply_text'] and line.casefold()==row['bot_reply_text'].strip().casefold():
             context.setdefault('avoid_lines',[]).append(line)
             continue
-        if context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'):
-            return LineResult(line,None,'llm',int((time.monotonic()-start)*1000))
-        with get_connection_pool().connection() as c,c.cursor() as cur:
-            cur.execute("""INSERT INTO dialogue_lines(node_id,intent,is_reprompt,player_text_norm,
-                         line_text,source,model,prompt_version) VALUES(%s,%s,%s,NULL,%s,'llm',%s,%s)
-                         ON CONFLICT DO NOTHING RETURNING line_id""",
-                        (node_id,intent,is_reprompt,line,context.get('_generated_model',model),version))
-            inserted=cur.fetchone()
-            if inserted:
-                return LineResult(line,inserted['line_id'],'llm',int((time.monotonic()-start)*1000))
-            cur.execute("""SELECT line_id,line_text FROM dialogue_lines WHERE node_id=%s
-                         AND intent=%s AND is_reprompt=%s AND source='llm' AND md5(line_text)=md5(%s) AND line_text<>%s
-                         AND (%s::bigint IS NULL OR line_id<>%s) AND enabled
-                         ORDER BY preference_score DESC,line_id LIMIT 1""",
-                        (node_id,intent,is_reprompt,line,row['bot_reply_text'] or '',old_line_id,old_line_id))
-            existing=cur.fetchone()
-            if existing:
-                return _use(cur,existing,'cache_pool',start)
-        context.setdefault('avoid_lines',[]).append(line)
+        dependent=bool(context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'))
+        norm=cache_key(context['player_text'])
+        line_id=_archive_generated(node_id,intent,is_reprompt,line,context,version,norm,context_cache_key(context),dependent,model)
+        return LineResult(line,line_id,'llm',int((time.monotonic()-start)*1000))
     raise RuntimeError('LLM không tạo được câu trả lời mới khác câu cũ.')
