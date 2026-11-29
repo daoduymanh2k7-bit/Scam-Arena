@@ -59,6 +59,7 @@ def validate_line(text, player_text='', context=None):
     if context:
         from app.arena.service_completion import service_line_matches_step
         if not service_line_matches_step(text,context): return None
+        if context.get('scenario_family')=='known-contact' and re.search(r'\b(?:anh\s*/?\s*chị|quý khách|tổng đài|nhân viên hỗ trợ|tôi)\b',text,re.I):return None
         if context.get('phone_ui'):
             from app.arena.phone_ui import unsupported_screen_request
             if unsupported_screen_request(text): return None

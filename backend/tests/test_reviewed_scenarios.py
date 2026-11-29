@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import pytest
-from app.arena.practice_catalog import documents, FAMILIES
+from app.arena.practice_catalog import documents, FAMILIES, opening_variants
 from app.arena.scenario_versions import validated_document
 
 ROOT=Path(__file__).resolve().parents[2]/'data/scenarios'
@@ -47,3 +47,29 @@ def test_every_ambiguous_path_exits_without_unsafe_consent(raw):
             else:
                 key=next(e['next_stage_id'] for e in stage['transitions'] if e['on_intent']=='unknown')
         assert key=='END_NEUTRAL'
+
+
+@pytest.mark.parametrize('raw',[d for d in ALL if d.get('family')=='known-contact'],ids=lambda d:d['id'])
+def test_colleague_uses_consistent_relationship_and_pronouns(raw):
+    assert 'đồng nghiệp' in raw['user_context'] and 'Minh' in raw['user_context']
+    assert 'mình' in raw['persona']['speaking_style']
+    lines=opening_variants(raw)+[s['opening_line'] for s in raw['stages']]+[l for s in raw['stages'] for l in s['fallback_lines']]
+    for line in lines:
+        assert 'anh/chị' not in line and 'tôi' not in line.lower() and 'quý khách' not in line
+
+@pytest.mark.parametrize('family',list(FAMILIES))
+def test_opening_variants_do_not_reveal_truth_and_render_with_existing_facts(family):
+    from app.arena.practice_catalog import case_variables,render
+    pair=[d for d in ALL if d.get('family')==family and d['difficulty']=='beginner' and d['id'].startswith('practice-')]
+    assert opening_variants(pair[0])==opening_variants(pair[1])
+    assert len(opening_variants(pair[0]))>=2
+    for line in opening_variants(pair[0]):
+        assert '{' not in render(line,case_variables('opening-check'))
+        assert len(line)<=400
+
+
+def test_llm_cannot_turn_a_colleague_into_a_call_center_agent():
+    from app.arena.line_generator import validate_line
+    ctx={'scenario_family':'known-contact'}
+    assert validate_line('Mình gọi về cuộc hẹn. Bạn muốn hỏi lại phần nào?',context=ctx)
+    assert validate_line('Dạ, anh chị tiện nghe máy một chút không ạ?',context=ctx) is None

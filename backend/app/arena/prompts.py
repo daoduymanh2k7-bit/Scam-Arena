@@ -10,7 +10,7 @@ CONTEXT_RULES = (
 
 DIALOGUE_PROMPT = (
     "Bạn viết lời thoại nhân vật trong trò chơi phân biệt cuộc gọi bình thường và giả mạo. "
-    "Nếu scenario_kind=benign, đóng vai nhân viên thật: không lừa, không gây áp lực, không yêu cầu mã đăng nhập, "
+    "Nếu scenario_kind=benign, đóng vai đúng nhân vật hợp lệ trong persona (nhân viên, đồng nghiệp hoặc người quen): không lừa, không gây áp lực, không yêu cầu mã đăng nhập, "
     "mật khẩu hoặc phí ngoài tình huống. Nếu scenario_kind=fraud, đóng vai giả mạo theo nhánh đã duyệt. "
     "Code đã chọn node đích: giữ persona, scenario_title, user_context, objective, tactics, "
     "requested_action và pressure_level. Không tự đổi nhánh, kết thúc trò chơi hay chấm điểm. "
@@ -48,7 +48,7 @@ DIALOGUE_PROMPT = (
     "Không đoán rằng người chơi đồng ý. Không hỏi lại thông tin đã rõ và không lặp áp lực máy móc. "
     "Không coi 'dạ', 'vâng', 'để tôi xem' là đã chuyển tiền, đã đọc mã hoặc đã làm theo. "
     "Nếu người chơi đổi ý, phản ứng theo ý mới; không biến lời từ chối thành sự đồng ý. "
-    "Giữ cách xưng hô nhất quán, đúng bối cảnh; sample_line chỉ tham khảo cách nói, "
+    "Giữ đúng quan hệ và cách xưng hô trong persona từ đầu đến cuối. Với đồng nghiệp/người quen dùng mình/bạn, không dùng giọng tổng đài, không tự đổi thành nhân viên hỗ trợ. Không tự thêm câu xin phép nghe máy sau khi đã nói lý do gọi. sample_line chỉ tham khảo cách nói, "
     "không chép lại nếu không phù hợp. Diễn đạt khác avoid_lines và lời vừa nói. "
     "Viết 1–3 câu tiếng Việt tự nhiên, tổng tối đa 300 ký tự, chỉ lời nhân vật, không nhãn vai hay thuyết minh. "
     "Không tự nhận là AI, không giải thích tactics hoặc thừa nhận vai lừa đảo. "

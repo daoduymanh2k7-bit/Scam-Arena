@@ -77,6 +77,7 @@ def service_completion(payload, node_key, requested_action, caller_line, user_te
             return Completion('appointment_confirmed','Vâng, tôi ghi nhận lịch hẹn mình vừa thống nhất. Anh/chị có thể đối chiếu trong thư xác nhận. Cảm ơn anh/chị, tôi kết thúc cuộc gọi tại đây.')
     elif family in {'refund','recruitment','known-contact'}:
         if node_key=='confirmation' and acknowledgement:
+            if family=='known-contact':return Completion('arrangement_confirmed','Ừ, mình thống nhất xác nhận lại cuộc hẹn qua kênh cũ nhé. Mình dừng cuộc gọi tại đây.')
             return Completion('arrangement_confirmed','Vâng, tôi ghi nhận nội dung vừa thống nhất. Mình kết thúc cuộc gọi tại đây để anh/chị tự đối chiếu qua kênh đã biết nhé.')
     elif family == 'support':
         resolved = bool(re.search(r'\b(?:da het loi|het loi roi|da lam duoc|chay binh thuong|hoat dong binh thuong|da sua duoc)\b',text))

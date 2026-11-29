@@ -211,6 +211,9 @@ def run():
                 for kind in ['ordinary','impostor']:
                     trial=calls.start_call(f'practice-{family}-{kind}-{level}',user,'call')
                     assert trial.practice_context and '{' not in trial.practice_context+trial.bot_text
+                    transcript=calls.get_call_transcript(trial.session_id,user)
+                    assert transcript.messages[0].text==trial.bot_text
+                    if family=='known-contact':assert 'Minh' in trial.bot_text and 'anh/chị' not in trial.bot_text
                     mail=inbox(trial.session_id,owner)['messages']
                     assert len(mail)==1 and '{' not in mail[0]['body']
                     evidence=check_app(trial.session_id,AppCheck(app_id='services',section=section),owner)

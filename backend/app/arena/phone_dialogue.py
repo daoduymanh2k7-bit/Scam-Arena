@@ -4,11 +4,8 @@ from app.arena.normalization import normalize_phrase
 
 
 def phone_opening(text):
-    original = text.strip()
-    text = re.sub(r"^(?:alo|alô|a lô|(?:xin\s+)?chào)(?:\s+anh(?:/|\s+)chị)?(?=[\s,.!?…:]|$)[\s,.!?…:]*", "", original, flags=re.I) or original
-    # Courtesy has already happened before the stored scenario opening.
-    rest = re.sub(r"^(?:xin phép hỏi\s+)?anh(?:/|\s+)chị\s+có tiện nghe máy[^?]*\?\s*", "", text, flags=re.I)
-    return rest or text
+    """Preserve the authored opening now that no generic courtesy precedes it."""
+    return text.strip()
 
 
 def listening_acknowledgement(text):

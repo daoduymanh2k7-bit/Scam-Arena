@@ -5,10 +5,10 @@ import os
 from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
-from app.arena.practice_catalog import documents
+from app.arena.practice_catalog import documents, opening_variants
 from app.arena.scenario_versions import publish_document, validated_document
 
-BUNDLE='scenario-bundle-v6-expanded-families'
+BUNDLE='scenario-bundle-v7-character-openings'
 
 def run():
     parser=argparse.ArgumentParser(description=__doc__)
@@ -32,7 +32,7 @@ def run():
             marker=c.execute('SELECT version_id FROM practice_bundle_versions WHERE scenario_name=%s AND bundle_revision=%s',(doc['id'],BUNDLE)).fetchone()
             if marker:
                 result.append({'scenario':doc['id'],'action':'already_installed','before':before});continue
-            after=publish_document(c.cursor(),doc) if args.apply else None
+            after=publish_document(c.cursor(),doc,opening_variants(doc)) if args.apply else None
             if args.apply:c.execute('INSERT INTO practice_bundle_versions VALUES(%s,%s,%s)',(doc['id'],BUNDLE,after))
             result.append({'scenario':doc['id'],'action':'published' if args.apply else 'would_publish','before':before,'after':after})
         if not args.apply:c.rollback()

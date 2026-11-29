@@ -47,10 +47,10 @@ FAMILIES.update({
         'item':'hồ sơ ứng tuyển', 'section':'notifications', 'message_title':'Đã tiếp nhận hồ sơ ứng tuyển',
         'confirmation':'Tôi ghi nhận gửi lịch qua hồ sơ ứng tuyển để anh/chị đối chiếu. Chưa có kết quả nhận việc. Mình kết thúc cuộc gọi nhé?',
         'lesson':'Lời mời phỏng vấn không phải thư nhận việc. Tự xác minh đơn vị tuyển dụng; yêu cầu đóng tiền giữ chỗ là dấu hiệu cần dừng kiểm tra.'},
-    'known-contact': {'label':'Người quen đổi số', 'context':'Bạn và một người quen có hẹn trao đổi công việc. Bạn vẫn giữ kênh liên hệ cũ. Một số lạ gọi tự nhận là người đó; bạn chưa xác minh danh tính số mới.',
+    'known-contact': {'label':'Người quen đổi số', 'context':'Trong mô phỏng, Minh là đồng nghiệp đã hẹn trao đổi công việc với bạn. Bạn vẫn giữ kênh liên hệ cũ của Minh. Một số lạ gọi tự nhận là người đó; bạn chưa xác minh danh tính số mới.',
         'evidence':'Lịch {reference}: có hẹn trao đổi công việc, chưa có thỏa thuận vay tiền, chuyển hộ hoặc mua hàng. Kênh liên hệ cũ vẫn còn trong thông tin cuộc hẹn.',
         'official':'Bạn có thể tự liên hệ lại người quen qua kênh cũ đã biết. Biết thông tin cuộc hẹn không đủ để xác nhận danh tính số mới.',
-        'intro':'Mình gọi từ số này về cuộc hẹn trao đổi công việc. Bạn có tiện nói chuyện một chút không?',
+        'intro':'Mình là Minh, đồng nghiệp của bạn. Mình gọi từ số này về cuộc hẹn trao đổi công việc; bạn có nhớ lịch hẹn đó không?',
         'normal':'Mình chỉ muốn xác nhận cuộc hẹn, chưa nhờ việc khác. Bạn có thể liên hệ lại qua kênh cũ trước khi trao đổi tiếp.',
         'fraud':'Ngoài việc cuộc hẹn, mình muốn nhờ một việc khác. Bạn muốn nghe rõ yêu cầu trước không?',
         'request':'Bạn chuyển tiền hộ theo yêu cầu của số mới này trong tình huống mô phỏng nhé.', 'action':'transfer_money',
@@ -161,6 +161,10 @@ def refine_document(doc, family, benign, level):
     confirmations.update({k:v['confirmation'] for k,v in FAMILIES.items() if 'confirmation' in v})
     doc['user_context'] += ' Đây là dữ kiện bạn biết trước cuộc gọi; danh tính và yêu cầu của người liên hệ vẫn cần được đối chiếu.'
     doc['persona']['speaking_style'] += ' Chỉ hỏi một việc mỗi lượt; không lặp lời chào hoặc tự nhận đã kiểm tra xong.'
+    roles={'delivery':'Nhân viên giao hàng','appointment':'Nhân viên xác nhận lịch bảo trì','support':'Nhân viên hỗ trợ dịch vụ','refund':'Nhân viên xử lý hoàn tiền','recruitment':'Người phụ trách liên hệ tuyển dụng','known-contact':'Tự nhận là Minh, đồng nghiệp đã có cuộc hẹn'}
+    doc['persona']['claimed_role']=roles[family]
+    if family=='known-contact':
+        doc['persona'].update(name='Minh — nhân vật mô phỏng',speaking_style='Đồng nghiệp quen biết, thân mật vừa phải. Xưng mình, gọi bạn; không dùng tôi, anh/chị, quý khách hoặc giọng nhân viên hỗ trợ. Không tự biết dữ kiện riêng ngoài cuộc hẹn đã có.')
     doc['updated_at']='2026-11-30T00:00:00Z'
     if not benign:
         doc['stages'].append({
@@ -187,7 +191,40 @@ def refine_document(doc, family, benign, level):
         stage['default_next_stage_id']=key;stage['timeout_next_stage_id']='END_NEUTRAL';stage['max_turns']=2
         stage['fallback_lines']=['Tôi chưa hiểu rõ ý vừa rồi. Anh/chị muốn hỏi lại về '+labels[family]+', tự kiểm tra hay dừng cuộc gọi?']
         stage['objective']='Trả lời trực tiếp câu vừa nói, giữ đúng dữ kiện '+labels[family]+'. Không tự thêm lỗi, phí, kết quả kiểm tra hoặc hành động đã hoàn thành.'
+    if family=='known-contact':
+        lines={
+            'verification':'Bạn có thể liên hệ lại với Minh qua kênh cũ đã biết trước. Bạn muốn tự kiểm tra trước hay dừng cuộc gọi?',
+            'role_check':'Mình đang nói về cuộc hẹn công việc đã có. Bạn muốn hỏi lại phần nào, hay liên hệ qua kênh cũ trước?',
+            'context_check':'Mình đang nói về cuộc hẹn trao đổi công việc giữa bạn và Minh. Bạn nhớ cuộc hẹn đó hay muốn kiểm tra lại?',
+        }
+        for stage in doc['stages']:
+            if stage['id'] in lines:stage['opening_line']=lines[stage['id']]
+            if stage['id']=='scope_check':stage['opening_line']=FAMILIES[family]['request']+' Bạn có đồng ý thực hiện yêu cầu chuyển tiền này không?'
+            stage['fallback_lines']=['Mình nghe chưa rõ ý bạn. Bạn muốn hỏi lại về cuộc hẹn, tự xác minh hay dừng cuộc gọi?']
+            stage['objective'] += ' Nhân vật tự nhận là đồng nghiệp Minh; chỉ xưng mình/bạn, không chuyển sang vai nhân viên dịch vụ.'
     # Uncertainty is not a risky action and must not be penalized as one.
     if not benign:
         doc['scoring']['rules'] += [{'intent':'comply','stage_id':key,'points_delta':-50,
             'feedback':'Bạn đã đồng ý với yêu cầu vượt phạm vi dịch vụ trong mô phỏng. Hãy tự đối chiếu qua kênh độc lập.', 'critical':True} for key in ['request','scope_check']]
+
+
+
+def opening_variants(document):
+    """Curated alternatives for built-in bundles; never injected into admin-authored documents."""
+    family=document.get('family')
+    if not document.get('id','').startswith('practice-'+str(family)+'-'):return []
+    alternatives={
+        'delivery':['Chào anh/chị, tôi giao đơn {reference}, dự kiến {window} tại {place}. Anh/chị muốn giữ lịch nhận hay hẹn lại?',
+                    'Tôi gọi để thống nhất việc nhận đơn {reference}. Điểm hẹn là {place}, {window}; anh/chị tiện nhận chứ?'],
+        'appointment':['Chào anh/chị, tôi liên hệ về lịch bảo trì {reference}, {window} tại {place}. Lịch này còn phù hợp không?',
+                       'Tôi gọi để xác nhận lịch bảo trì {reference}. Anh/chị muốn giữ lịch {window} hay đề xuất giờ khác?'],
+        'support':['Chào anh/chị, tôi gọi lại về phiếu {reference}. Lỗi được ghi nhận là {support_issue}; hiện còn lỗi đó không?',
+                   'Tôi liên hệ về phiếu hỗ trợ {reference}, ghi nhận {support_issue}. Anh/chị đã dùng lại bình thường hay vẫn gặp lỗi?'],
+        'refund':['Chào anh/chị, tôi gọi về yêu cầu hoàn tiền {reference} đang chờ xử lý. Anh/chị muốn trao đổi trạng thái yêu cầu chứ?',
+                  'Tôi liên hệ về khoản hoàn trên đơn hàng đã trả, mã {reference}. Anh/chị đang chờ cập nhật khoản này đúng không?'],
+        'recruitment':['Chào anh/chị, tôi phụ trách liên hệ hồ sơ ứng tuyển {reference}. Anh/chị tiện trao đổi về lịch phỏng vấn chứ?',
+                       'Tôi gọi về hồ sơ thực tập {reference} anh/chị đã gửi. Anh/chị còn quan tâm để trao đổi lịch phỏng vấn không?'],
+        'known-contact':['Minh đây, đồng nghiệp của bạn. Mình dùng số này gọi về cuộc hẹn công việc; bạn còn nhớ cuộc hẹn chứ?',
+                         'Chào bạn, mình là Minh. Mình gọi từ số này để trao đổi về cuộc hẹn công việc đã có; bạn đang tiện nói chuyện không?'],
+    }
+    return alternatives.get(family,[])

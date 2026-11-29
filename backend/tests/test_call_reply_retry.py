@@ -7,13 +7,9 @@ from app.arena.line_generator import LineResult, validate_line
 from app.arena.phone_dialogue import phone_opening, clarification_fallback
 
 
-def test_phone_opening_removes_only_redundant_courtesy():
-    text = "Xin phép hỏi anh/chị có tiện nghe máy không ạ? Tôi gọi về một giao dịch cần kiểm tra."
-    assert phone_opening(text) == "Tôi gọi về một giao dịch cần kiểm tra."
-    assert phone_opening("Alo, bên ngân hàng đây ạ.") == "bên ngân hàng đây ạ."
-    assert phone_opening("Alo anh/chị, tôi gọi từ bộ phận hỗ trợ.") == "tôi gọi từ bộ phận hỗ trợ."
-    assert phone_opening("Xin chào anh/chị, tôi gọi về giao dịch.") == "tôi gọi về giao dịch."
-    assert phone_opening("Tài khoản cần kiểm tra.") == "Tài khoản cần kiểm tra."
+def test_phone_opening_preserves_the_authored_first_utterance():
+    for text in ['Alo, bên ngân hàng đây ạ.','Chào bạn, mình là Minh.','Xin chào anh/chị, tôi gọi về giao dịch.','Tài khoản cần kiểm tra.']:
+        assert phone_opening(' '+text+' ')==text
 
 
 def test_clear_acknowledgement_and_question_are_not_gibberish():

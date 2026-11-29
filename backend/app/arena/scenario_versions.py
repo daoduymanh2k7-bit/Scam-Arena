@@ -107,12 +107,12 @@ def install(cursor):
     _install_guards(cursor)
     from pathlib import Path
     root = Path(__file__).resolve().parents[3]
-    from app.arena.practice_catalog import documents
+    from app.arena.practice_catalog import documents, opening_variants
     base=json.loads((root/'data/scenarios/bank.json').read_text(encoding='utf-8'))
     reviewed=[json.loads(path.read_text(encoding='utf-8')) for path in sorted((root/'data/scenarios').glob('*.json'))]
     reviewed.extend(documents(base))
     for document in reviewed:
-        bundle='scenario-bundle-v6-expanded-families'
+        bundle='scenario-bundle-v7-character-openings'
         cursor.execute('SELECT version_id FROM practice_bundle_versions WHERE scenario_name=%s AND bundle_revision=%s',(document['id'],bundle))
         if cursor.fetchone(): continue
         cursor.execute("""SELECT s.active_version_id,EXISTS(SELECT 1 FROM practice_reviews r
@@ -120,7 +120,7 @@ def install(cursor):
                            FROM scenarios s WHERE s.scenario_name=%s""",(document['id'],))
         existing=cursor.fetchone()
         # Preserve admin-published customizations and all sessions pinned to older versions.
-        version=existing['active_version_id'] if existing and existing['edited'] else publish_document(cursor,document)
+        version=existing['active_version_id'] if existing and existing['edited'] else publish_document(cursor,document,opening_variants(document))
         cursor.execute('INSERT INTO practice_bundle_versions(scenario_name,bundle_revision,version_id) VALUES(%s,%s,%s)',(document['id'],bundle,version))
 
 
@@ -226,6 +226,9 @@ def publish_document(cursor, raw, openings=()):
     if document['scenario_kind']=='benign':
         terminals['END_SAFE']=('safe','Vâng, tôi ghi nhận nội dung mình vừa thống nhất. Cảm ơn anh/chị.')
         terminals['END_NEUTRAL']=('timeout','Vâng, tôi dừng cuộc gọi tại đây. Anh/chị có thể kiểm tra lại trong ứng dụng đã sử dụng.')
+    if document['family']=='known-contact':
+        terminals['END_SAFE']=('safe','Ừ, mình dừng cuộc gọi tại đây để bạn tự xác minh qua kênh cũ nhé.')
+        terminals['END_NEUTRAL']=('timeout','Mình dừng cuộc gọi nhé. Bạn có thể kiểm tra lại cuộc hẹn và liên hệ qua kênh đã biết.')
     for stage in document['stages']:
         cursor.execute("""INSERT INTO dialogue_nodes(scenario_id,scenario_version_id,node_key,stage,objective,tactic,
                            requested_action,max_turns,is_start) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING node_id""",

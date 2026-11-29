@@ -20,7 +20,9 @@ def service_ui_line(family, facts, *, reading=False):
         return 'Anh/chị xem thông tin đơn trong thư xác nhận nhé. Anh/chị muốn nhận tại điểm hẹn hay đổi thời gian nhận?'
     if reading and family=='support':
         return 'Anh/chị đang xem thư xác nhận phiếu hỗ trợ. Anh/chị mô tả lỗi đang gặp để tôi ghi nhận nhé?'
-    if family in {'refund','recruitment','known-contact'}:
+    if family=='known-contact':
+        return 'Bạn có thể xem ghi chú cuộc hẹn trong Hộp thư hoặc Dịch vụ → Thông báo của mô phỏng. Để xác minh mình là ai, bạn nên liên hệ lại qua kênh cũ đã biết.'
+    if family in {'refund','recruitment'}:
         section='Đơn hàng' if family=='refund' else 'Thông báo'
         if reading:
             return 'Trong thư là dữ kiện đã có trước cuộc gọi, không phải bằng chứng xác minh người gọi. Anh/chị muốn đối chiếu thông tin nào?'

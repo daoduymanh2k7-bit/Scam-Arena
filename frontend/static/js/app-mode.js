@@ -146,7 +146,6 @@
       if(mixedSession===owner)inbox.updateUtilities();
     } catch(error) {if(mixedSession===owner){practicePanel.querySelector('[data-result]').textContent=error.message;button.disabled=false;inbox.updateUtilities();}}
   });
-  let introPhase = "greeting";
   let turnBusy = false;
   let microphone = null;
   let partialSpeech = null;
@@ -155,7 +154,6 @@
   let micMuted = false;
   let micError = "";
   let lastLineFinishedAt = 0;
-  let greetingTimer = null;
   let callerVoices = [];
   let currentVoice = null;
   let previousVoice = null;
@@ -264,7 +262,6 @@
     button.title = "Dùng lại câu bạn vừa nói; giữ nguyên điểm và nhánh kịch bản.";
     button.addEventListener("click", async () => {
       if (turnBusy || run !== callRun || sessionId !== ownerSession || latestCallTurn !== metadata.turn_no) return;
-      clearTimeout(greetingTimer);
       streamingSpeech?.cancel();
       setTurnBusy(true);
       stopAudio();
@@ -377,32 +374,23 @@
   async function answerCall() {
     if(phone.dataset.callState!=='ringing'||!preparedStart||acceptCall.disabled)return;
     const response=preparedStart;
+    preparedStart=null;
     setCallState("active", "Đang chuẩn bị micro…", true, true);
     const run = callRun;
+    sessionId=response.session_id;
+    latestCallTurn=0;
     setPlayerContext(response.practice_context);
     currentVoice = pickCallerVoice();
-    const query = currentVoice ? `?voice=${encodeURIComponent(currentVoice)}` : "";
     const micReady=openMicrophone(run);
     void inbox.bind(response.session_id);
     if(isMixed())void refreshPractice();
     await micReady;
     if (run !== callRun) return;
     callStatus.textContent = "Người gọi đang nói…";
-    addSubtitle("caller", "Alo?", "Nguồn: Lời chào có sẵn");
-    const played = await playAudio(`/api/voice/greeting${query}`);
+    const played = await speakLine(response.bot_text,run,response);
     if (run !== callRun) return;
     if (!played) addSubtitle("notice", "Không phát được âm thanh. Lời người gọi vẫn có trong phụ đề.");
     waitForReply();
-    greetingTimer = setTimeout(async () => {
-      if (run !== callRun || turnBusy || micMuted || !microphone?.ready) return;
-      setTurnBusy(true);
-      callStatus.textContent = "Người gọi đang nói…";
-      const line = "Alo, anh chị còn nghe máy không ạ?";
-      const heard = await speakLine(line, run);
-      if (run !== callRun) return;
-      if (!heard) addSubtitle("notice", "Không phát được âm thanh. Lời người gọi vẫn có trong phụ đề.");
-      waitForReply();
-    }, 12000);
   }
 
   async function finishSession(id) {
@@ -417,62 +405,28 @@
   }
 
   async function handleReply(text, elapsed, run, recognition = "Whisper", latency = null, draft = null) {
-    clearTimeout(greetingTimer);
     const subtitle = draft || addSubtitle("speech", text);
     if (draft) {
       draft.classList.remove("call-subtitle--partial");
       draft.querySelector("strong").textContent = "Máy nghe bạn nói";
       draft.querySelector("p").textContent = text;
     }
-    const isIntro = introPhase !== "scenario";
-    if (isIntro) addSubtitleInfo(subtitle, `Nhận dạng giọng: ${recognition} · Lượt chào, chưa gán nhãn ý định`);
     setTurnBusy(true);
     callStatus.textContent = "Đang xử lý câu trả lời…";
     try {
       const replyStarted = performance.now();
-      let response;
-      if (introPhase !== "scenario") {
-        const normalized = text.toLocaleLowerCase("vi").replace(/[.,!?…]+/g, " ").replace(/\s+/g, " ").trim();
-        if (/^(?:(?:tôi )?(?:cúp|ngắt|gác) máy|tạm biệt)$/.test(normalized)) {
-          setCallState("ended", "Bạn đã kết thúc cuộc gọi.", true);
-          return;
-        }
-        const isGreeting = /^(?:(?:alo|alô|a lô|dạ|vâng|ừ|tôi nghe|em nghe|mình nghe|nghe đây)(?: |$))+$/.test(normalized);
-        if (introPhase === "greeting" && isGreeting) {
-          introPhase = "courtesy";
-          response = { bot_text: "Dạ, anh chị tiện nghe máy một chút không ạ?" };
-        } else {
-          response = preparedStart || await Api.startCall(selectedScenario, "call",practicePanel.querySelector("[data-difficulty]").value,isMixed()?practicePanel.querySelector("[data-exercise]").value:'training');
-          preparedStart = null;
-          if (run !== callRun) {
-            void finishSession(response.session_id);
-            return;
-          }
-          sessionId = response.session_id;
-          if(response.practice_context)setPlayerContext(response.practice_context);
-          void inbox.bind(sessionId);
-          if (isMixed()) {
-            mixedSession=sessionId;
-            void refreshPractice();
-          }
-          introPhase = "scenario";
-          // The caller already greeted the player before this stored opening.
-          response.bot_text = response.bot_text.replace(/^(?:alo|alô|a lô)(?=[\s,.!?…:]|$)[\s,.!?…:]*/iu, "");
-        }
-      } else {
-        response = await Api.submitCallTurn(sessionId, text, elapsed);
-        if (run !== callRun) return;
-        latestCallTurn = response.turn_no;
-        response.audio_session_id=sessionId;
-        void inbox.refresh();
-        if (isMixed()) void refreshPractice();
-        const intent = intentNames[response.intent] ?? "Chưa xác định";
-        const method = intentMethods[response.intent_method] ?? "Không rõ";
-        addSubtitleInfo(subtitle, `Nhận dạng giọng: ${recognition} · Ý định: ${intent} · Cách gán nhãn: ${method}`);
-        if (response.ended) {
-          sessionId = null;
-          window.ArenaHistory?.refreshAll();
-        }
+      const response = await Api.submitCallTurn(sessionId, text, elapsed);
+      if (run !== callRun) return;
+      latestCallTurn = response.turn_no;
+      response.audio_session_id=sessionId;
+      void inbox.refresh();
+      if (isMixed()) void refreshPractice();
+      const intent = intentNames[response.intent] ?? "Chưa xác định";
+      const method = intentMethods[response.intent_method] ?? "Không rõ";
+      addSubtitleInfo(subtitle, `Nhận dạng giọng: ${recognition} · Ý định: ${intent} · Cách gán nhãn: ${method}`);
+      if (response.ended) {
+        sessionId = null;
+        window.ArenaHistory?.refreshAll();
       }
 
       const line = response.bot_text;
@@ -492,7 +446,7 @@
       waitForReply();
     } catch (error) {
       if (run === callRun) {
-        if (!isIntro && !subtitle.querySelector("details")) {
+        if (!subtitle.querySelector("details")) {
           addSubtitleInfo(subtitle, `Nhận dạng giọng: ${recognition} · Chưa có kết quả gán nhãn ý định`);
         }
         waitForReply(`Chưa xử lý được câu trả lời: ${error.message}`);
@@ -635,7 +589,6 @@
       const mic = new CallMicrophone.Capture({
         onSpeechStart: () => {
           if (!current() || turnBusy || micMuted) return;
-          clearTimeout(greetingTimer);
           mic.elapsed = responseDelay();
           callStatus.textContent = "Đang nghe bạn nói…";
           clearPartial();
@@ -789,7 +742,6 @@
     const run = ++callRun;
     let finishing=null;
     clearInterval(timer);
-    clearTimeout(greetingTimer);
     timer = null;
     stopAudio();
     if(state==='idle'||state==='ringing')inbox.reset();
@@ -805,7 +757,6 @@
       sessionId = null;
     }
     if (preparedStart && !preservePrepared) {finishing=finishSession(preparedStart.session_id);preparedStart=null;}
-    introPhase = "greeting";
     latestCallTurn = null;
     setTurnBusy(state === "active");
     phone.dataset.callState = state;
