@@ -28,6 +28,7 @@
     keep_secret: "Giữ bí mật", other: "Khác",
   };
   let scenarios = [];
+  let loadSequence=0;
   let selectedScenarioKey = null;
   let baseWidth = 1, baseHeight = 1, mapZoom = 1;
   let resetTimer = null, resetFrame = null;
@@ -470,14 +471,18 @@
     status.textContent = `${scenario.status} · ${scenario.nodes.length} node · ${scenario.transitions.length} nhánh`;
     drawGraph(scenario);
     overviewButton.disabled = false;
+    document.dispatchEvent(new CustomEvent("arena:admin-scenario-selected",{detail:scenario}));
   }
   async function loadScenarios() {
+    const previousKey=selectedScenarioKey;
+    const sequence=++loadSequence;
     error.hidden = true;
     status.textContent = "Đang tải kịch bản…";
     try {
-      const response = await fetch("/api/arena/admin/scenarios/graphs");
+      const response = await fetch("/api/arena/admin/scenarios/graphs",{cache:"no-store"});
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.detail || "Không tải được danh sách kịch bản.");
+      if(sequence!==loadSequence)return;
       scenarios = payload;
       scenarioSelect.replaceChildren(...scenarios.map((scenario) =>
         new Option(`${scenario.title} · ${scenario.status}`, scenario.key)
@@ -485,15 +490,21 @@
       scenarioSelect.disabled = !scenarios.length;
       if (!scenarios.length) {
         status.textContent = "Chưa có kịch bản.";
+        document.dispatchEvent(new CustomEvent("arena:admin-scenario-selected",{detail:null}));
         return;
       }
-      selectScenario(scenarios[0]);
+      const nextKey=selectedScenarioKey||previousKey;
+      selectedScenarioKey=null;
+      selectScenario(scenarios.find(item=>item.key===nextKey)||scenarios[0]);
     } catch (err) {
+      if(sequence!==loadSequence)return;
       status.textContent = "";
       error.textContent = err.message;
       error.hidden = false;
+      if(sequence===loadSequence)document.dispatchEvent(new CustomEvent("arena:admin-library-error",{detail:err.message}));
     }
   }
+  document.addEventListener("arena:admin-library-refresh",()=>loadScenarios());
   document.addEventListener('arena:catalog-updated', () => {
     scenarios=[];selectedScenarioKey=null;
     if(!dialog.hidden)loadScenarios();

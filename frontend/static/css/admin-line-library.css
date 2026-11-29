@@ -1,0 +1,27 @@
+#admin-llm-open { width:100%; margin-bottom:12px; }
+#admin-llm-dialog[open] { position:fixed; z-index:22; left:var(--sidebar-width); right:0; top:28px; bottom:auto; width:min(1050px,calc(100vw - var(--sidebar-width) - 28px)); max-height:calc(100dvh - 56px); margin:0 auto; overflow:auto; padding:20px; border:1px solid #ded5ea; border-radius:16px; background:#fff; color:#30283b; box-shadow:0 16px 60px #30204024; }
+#admin-llm-dialog h2 { font-size:20px; }
+.llm-library-note,.llm-library-guide { font:12px/1.65 system-ui; color:#7a6b89; }
+.llm-library-guide { padding:10px 12px; background:#f8f5fc; border-radius:10px; }
+.llm-library-guide summary,.llm-library-info summary { cursor:pointer; }
+.llm-library-filters { display:flex; align-items:end; gap:12px; margin:16px 0; }
+.llm-library-filters label { display:grid; gap:5px; font:12px system-ui; color:#6e5d80; }
+.llm-library-filters label:first-child { flex:1; }
+.llm-library-filters input,.llm-library-filters select { min-width:0; width:100%; border:1px solid #ddd2eb; border-radius:8px; padding:9px; background:#fff; color:#433650; font:12px system-ui; }
+.llm-library-list { display:grid; }
+.llm-library-row { display:grid; grid-template-columns:minmax(0,1fr) minmax(160px,220px) 85px; align-items:start; gap:16px; padding:14px 0; border-top:1px solid #eee8f3; }
+.llm-library-text { margin:0 0 7px; font:14px/1.6 system-ui; color:#352b40; white-space:pre-wrap; overflow-wrap:anywhere; }
+.llm-library-meta,.llm-library-info,.llm-library-usage,.llm-library-eligibility small { font:11px/1.6 system-ui; color:#84738f; overflow-wrap:anywhere; }
+.llm-library-info { margin-top:7px; }
+.llm-library-info p { margin:5px 0; }
+.llm-library-badge { display:inline-block; font:10px/1.5 system-ui; border-radius:7px; padding:4px 7px; background:#f4edf9; color:#8a679f; }
+.llm-library-badge.is-candidate { background:#eaf6ef; color:#327755; }
+.llm-library-eligibility small,.llm-library-usage small { display:block; margin-top:5px; }
+.llm-library-pagination { display:flex; align-items:center; justify-content:center; gap:12px; margin-top:15px; color:#8c789b; font:11px system-ui; }
+@media(max-width:700px) {
+  #admin-llm-dialog[open] { top:12px; max-height:calc(100dvh - 24px); padding:14px; }
+  .llm-library-filters { flex-wrap:wrap; }
+  .llm-library-filters label:first-child { flex-basis:100%; }
+  .llm-library-row { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .llm-library-usage { display:flex; gap:10px; align-items:baseline; }
+}

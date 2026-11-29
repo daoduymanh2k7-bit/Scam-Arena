@@ -70,7 +70,10 @@ def list_admin_scenario_graphs() -> list[dict[str, Any]]:
                           COALESCE(jsonb_agg(jsonb_build_object(
                             'line_id',l.line_id,'line_text',l.line_text,'source',l.source,
                             'intent',l.intent,'is_reprompt',l.is_reprompt,'enabled',l.enabled,
-                            'preference_score',l.preference_score
+                            'preference_score',l.preference_score,'model',l.model,'prompt_version',l.prompt_version,
+                            'use_count',l.use_count,'created_at',l.created_at,
+                            'has_context',COALESCE(l.cache_context_hash,'')<>'',
+                            'has_match_key',COALESCE(l.player_text_norm,'')<>''
                           ) ORDER BY l.source,l.intent NULLS FIRST,l.is_reprompt,l.line_id)
                           FILTER (WHERE l.line_id IS NOT NULL), '[]'::jsonb) AS lines
                    FROM dialogue_nodes n
@@ -80,6 +83,10 @@ def list_admin_scenario_graphs() -> list[dict[str, Any]]:
                 (scenario["scenario_id"],scenario['active_version_id']),
             )
             nodes = cursor.fetchall()
+            from app.arena.line_library import describe
+            for node in nodes:
+                for line in node['lines']:
+                    line.update(describe(line,node,scenario['status']))
             cursor.execute(
                 """SELECT t.from_node_id,t.intent,t.to_node_id,t.score_delta,t.critical,t.feedback
                    FROM dialogue_transitions t
