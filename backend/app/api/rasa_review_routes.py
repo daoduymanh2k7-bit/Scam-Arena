@@ -1,6 +1,7 @@
 """Admin access to the local Rasa review workspace shared with the dataset CLI."""
 
 import os
+from datetime import datetime, timezone
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
@@ -51,6 +52,14 @@ def _edit_workspace():
         raise HTTPException(409, "Đang có thao tác khác trên tập dữ liệu. Hãy thử lại.") from exc
 
 
+def timestamp(value):
+    if not isinstance(value,str):return None
+    try:
+        parsed=datetime.fromisoformat(value.replace('Z','+00:00'))
+        return parsed.astimezone(timezone.utc).isoformat() if parsed.tzinfo else None
+    except ValueError:return None
+
+
 @router.get("")
 def review_queue(
     response: Response,
@@ -68,9 +77,11 @@ def review_queue(
         if text is not None:
             rows.append({
                 "sample": row["sample"], "speaker": row["speaker"], "style": row["style"],
-                "text": text, "intent": row["intent"],
+                "text": text, "intent": row["intent"], "created_at":timestamp(row.get("created_at")),
+                "reviewed_at":timestamp(row.get("checkeval",{}).get("reviewed_at")),
                 "checkeval": {k:v for k,v in row.get('checkeval',{}).items() if k in {'version','status','model','reason','attempts','trace'}},
             })
+    rows.sort(key=lambda row:row["created_at"] or "",reverse=True)
     counts = Counter(row["speaker"] for row in rows)
     pending = sum(row["intent"] is None for row in rows)
     matching = rows if status == "all" else [

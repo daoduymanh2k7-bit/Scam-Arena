@@ -1,0 +1,17 @@
+#rasa-review-dialog .rasa-review-columns { display:block; }
+#rasa-review-dialog .rasa-table-scroll { overflow:auto; max-height:calc(100dvh - 275px); border:1px solid #e5dfee; border-radius:9px; }
+#rasa-review-dialog .rasa-review-table { width:100%; min-width:800px; table-layout:fixed; border-collapse:collapse; text-align:left; font:12px/1.4 system-ui; }
+.rasa-review-table th { position:sticky; top:0; z-index:1; background:#f7f4fa; color:#756581; font-size:11px; font-weight:600; padding:9px 10px; }
+.rasa-review-table th:first-child { width:44%; }.rasa-review-table th:nth-child(2) { width:18%; }.rasa-review-table th:nth-child(3) { width:11%; }.rasa-review-table th:nth-child(4) { width:10%; }.rasa-review-table th:last-child { width:17%; }
+.rasa-review-table td { padding:7px 10px; border-top:1px solid #eee8f3; }
+.rasa-compact-row { height:34px; cursor:pointer; }.rasa-compact-row:hover { background:#faf7fd; }
+.rasa-clip,.rasa-row-open { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.rasa-row-open { display:block; width:100%; border:0; padding:0; background:none; color:#624777; text-align:left; font:inherit; cursor:pointer; }
+.rasa-row-open:focus-visible { outline:2px solid #a784cb; outline-offset:2px; }
+.rasa-status { display:inline-block; padding:3px 6px; white-space:nowrap; border-radius:6px; font:10px/1.4 system-ui; color:#8a679f; background:#f1eaf7; }
+.rasa-status.is-approved { color:#327755; background:#eaf6ef; }.rasa-status.is-rejected { color:#9b4358; background:#fbecf0; }
+.rasa-time { font-size:11px; font-variant-numeric:tabular-nums; color:#84738f; white-space:nowrap; }
+.rasa-compact-detail td { padding:12px 18px; background:#faf8fd; overflow-wrap:anywhere; color:#64546f; }
+.rasa-compact-detail p { margin:6px 0; }.rasa-compact-detail summary { cursor:pointer; }.rasa-compact-detail[hidden] { display:none; }
+.rasa-full-text { color:#30283b; }.rasa-review-pages { margin-top:12px; justify-content:center; }
+@media(max-width:600px) { #rasa-review-dialog .rasa-table-scroll { max-height:60dvh; } }

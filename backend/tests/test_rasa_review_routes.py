@@ -55,3 +55,26 @@ def test_checkeval_audit_does_not_expose_leases_or_full_context(tmp_path,monkeyp
         assert response.status_code==200
         assert response.json()['samples'][0]['checkeval']['trace']['passed']==10
         assert 'private-lease' not in response.text and 'hidden context' not in response.text
+
+
+
+def test_compact_queue_exposes_real_timestamps_and_newest_first(tmp_path,monkeypatch):
+    monkeypatch.setenv('RASA_REVIEW_DIR',str(tmp_path))
+    write_json(tmp_path/'review.json',{'speakers':{'demo':'train'},'rows':[
+        {'sample':'old','speaker':'demo','style':'message','text':'Tôi muốn tự xác minh.','intent':None},
+        {'sample':'earlier','speaker':'demo','style':'message','text':'Tôi từ chối.','intent':'refuse','created_at':'2026-11-01T14:00:00+07:00'},
+        {'sample':'latest','speaker':'demo','style':'whisper','text':'Tôi tự kiểm tra nhé.','intent':'verify','created_at':'2026-11-01T08:00:00Z',
+         'checkeval':{'status':'approved','reviewed_at':'2026-11-01T09:00:00Z','lease':'never expose'}}]})
+    app=FastAPI();app.include_router(router)
+    app.dependency_overrides[get_current_user]=lambda:{'role':'admin'}
+    with TestClient(app) as client:
+        result=client.get('/api/arena/admin/rasa-review?status=all&limit=2')
+        assert result.status_code==200 and result.json()['total']==3
+        rows=result.json()['samples']
+        assert [r['sample'] for r in rows]==['latest','earlier']
+        assert rows[0]['created_at']=='2026-11-01T08:00:00+00:00'
+        assert rows[0]['reviewed_at']=='2026-11-01T09:00:00+00:00'
+        assert rows[1]['created_at']=='2026-11-01T07:00:00+00:00'
+        assert 'never expose' not in result.text
+        missing=client.get('/api/arena/admin/rasa-review?status=all&offset=2').json()['samples'][0]
+        assert missing['created_at'] is None and missing['reviewed_at'] is None

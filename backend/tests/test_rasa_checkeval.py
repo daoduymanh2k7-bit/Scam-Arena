@@ -103,3 +103,20 @@ def test_pending_checkeval_cannot_be_exported_even_with_external_label():
         {'speaker':speaker,'sample':speaker,'text':'Một câu khác '+speaker,'intent':'refuse','style':'message',
          'checkeval':{'status':'pending'}} for speaker in ('a','b')]}
     with pytest.raises(ValueError):prepare(review,{},set(),normalize_phrase)
+
+
+
+def test_collector_backfills_original_time_without_relabeling_old_sample(tmp_path):
+    from datetime import datetime,timezone
+    from rasa.evaluation.dataset_workflow import collect_rows,read_json
+    collect_rows(tmp_path,[(31,'fixture-user','call','Tôi muốn tự kiểm tra.')])
+    review=read_json(tmp_path/'review.json',{})
+    review['rows'][0]['intent']='verify'
+    write_json(tmp_path/'review.json',review)
+    when=datetime(2026,11,1,8,0,tzinfo=timezone.utc)
+    collect_rows(tmp_path,[(31,'fixture-user','call','Tôi muốn tự kiểm tra.',None,None,when)])
+    restored=read_json(tmp_path/'review.json',{})['rows']
+    assert len(restored)==1 and restored[0]['intent']=='verify'
+    assert restored[0]['created_at']==when.isoformat()
+    collect_rows(tmp_path,[(31,'fixture-user','call','Tôi muốn tự kiểm tra.',None,None,datetime.now(timezone.utc))])
+    assert read_json(tmp_path/'review.json',{})['rows'][0]['created_at']==when.isoformat()

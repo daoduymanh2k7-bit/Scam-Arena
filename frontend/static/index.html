@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="/css/service-status.css?v=2">
   <link rel="stylesheet" href="/css/phone-apps.css?v=home-1">
   <link rel="stylesheet" href="/css/onboarding.css?v=reply-guide-1">
+  <link rel="stylesheet" href="/css/rasa-review-table.css?v=compact-time-1">
 </head>
 <body>
   <nav id="mode-nav" class="app-sidebar" aria-label="Điều hướng Scam Arena">
@@ -287,31 +288,25 @@
       <div class="rasa-review-toolbar">
         <label>Trạng thái
           <select id="rasa-review-filter">
+            <option value="all">Tất cả</option>
             <option value="pending">Chờ duyệt</option>
             <option value="reviewed">Đã xử lý</option>
-            <option value="all">Tất cả</option>
           </select>
         </label>
         <button id="rasa-review-collect" class="admin-small-button" type="button">Tải lại</button>
         <p id="rasa-review-count" role="status"></p>
       </div>
       <p id="rasa-review-error" role="alert" hidden></p>
+      <p class="rasa-review-note">Thời gian mẫu theo giờ Việt Nam (UTC+7). Bấm một dòng để xem model và tiêu chí duyệt.</p>
       <div class="rasa-review-columns">
-        <section aria-labelledby="rasa-speakers-title">
-          <h3 id="rasa-speakers-title">Nhóm tài khoản</h3>
-          <p class="rasa-review-note">Hệ thống tự chia nhóm theo tài khoản và giữ cố định, tránh trộn huấn luyện với kiểm thử.</p>
-          <div id="rasa-review-speakers"></div>
-        </section>
-        <section aria-labelledby="rasa-samples-title">
-          <h3 id="rasa-samples-title">Mẫu câu</h3>
-          <p class="rasa-review-note">Chọn Bỏ qua cho câu còn chứa thông tin cá nhân.</p>
-          <div id="rasa-review-samples"></div>
-          <div id="rasa-review-pages" class="rasa-review-pages" hidden>
-            <button id="rasa-review-prev" class="admin-small-button" type="button">Trang trước</button>
-            <span id="rasa-review-range"></span>
-            <button id="rasa-review-next" class="admin-small-button" type="button">Trang sau</button>
-          </div>
-        </section>
+        <div class="rasa-table-scroll">
+          <table class="rasa-review-table"><thead><tr><th>Câu người chơi</th><th>Ý định</th><th>Trạng thái</th><th>Nguồn</th><th>Thời gian mẫu</th></tr></thead><tbody id="rasa-review-samples"></tbody></table>
+        </div>
+        <div id="rasa-review-pages" class="rasa-review-pages" hidden>
+          <button id="rasa-review-prev" class="admin-small-button" type="button">Trang trước</button>
+          <span id="rasa-review-range"></span>
+          <button id="rasa-review-next" class="admin-small-button" type="button">Trang sau</button>
+        </div>
       </div>
     </section>
     <section id="help-dialog" hidden tabindex="-1" data-workspace-screen="help" class="workspace-screen help-dialog" aria-labelledby="help-title">
@@ -470,7 +465,7 @@
   <script src="/js/sidebar.js?v=4"></script>
   <script src="/js/admin-line-library.js?v=compact-2"></script>
   <script src="/js/admin-graph.js?v=llm-library-1"></script>
-  <script src="/js/rasa-review.js?v=checkeval-1"></script>
+  <script src="/js/rasa-review.js?v=compact-time-2"></script>
   <script src="/js/user-admin.js?v=users-sync-1"></script>
   <script src="/js/data-review.js?v=1"></script>
   <script src="/js/service-status.js?v=1"></script>

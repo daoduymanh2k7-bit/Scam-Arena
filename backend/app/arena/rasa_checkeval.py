@@ -5,6 +5,7 @@ import json
 import os
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from app.arena import checkeval
 from app.arena.normalization import normalize_phrase
@@ -79,10 +80,10 @@ def run_once():
             if audit.get('lease_until',0)>now:continue
             if audit.get('version')!=checkeval.VERSION:audit={'version':checkeval.VERSION,'attempts':0}
             if audit.get('attempts',0)>=3:
-                row['intent']='skip';row['checkeval']={**audit,'status':'rejected','reason':'Đã hết số lần thử tự động.'};continue
+                row['intent']='skip';row['checkeval']={**audit,'status':'rejected','reason':'Đã hết số lần thử tự động.','reviewed_at':datetime.now(timezone.utc).isoformat()};continue
             if audit.get('next_attempt',0)>now:continue
             if not allowed_text(row['text']) or not row.get('context',{}).get('caller_line'):
-                row['intent']='skip';row['checkeval']={**audit,'status':'rejected','reason':'Thiếu ngữ cảnh gốc hoặc mẫu không đạt bộ lọc dữ liệu.'};continue
+                row['intent']='skip';row['checkeval']={**audit,'status':'rejected','reason':'Thiếu ngữ cảnh gốc hoặc mẫu không đạt bộ lọc dữ liệu.','reviewed_at':datetime.now(timezone.utc).isoformat()};continue
             audit.update(status='pending',lease=token,lease_until=now+120,attempts=audit.get('attempts',0)+1)
             row['intent']=None;row['checkeval']=audit
             job=json.loads(json.dumps(row));break
@@ -104,6 +105,7 @@ def run_once():
         row['intent']=result['intent'] if decision=='approved' else 'skip' if decision=='rejected' else None
         row['checkeval']={'version':checkeval.VERSION,'status':decision,'model':model,'reason':reason,
                          'attempts':audit['attempts'],'next_attempt':time.time()+300,
+                         'reviewed_at':datetime.now(timezone.utc).isoformat() if decision!='pending' else None,
                          'trace':checkeval.trace(result,checkeval.INTENT) if result else None}
         assign_splits(review,locked)
         write_json(path/'review.json',review);export_candidate(path,review,locked)
