@@ -40,6 +40,7 @@
   let latestCallTurn = null;
   let mixedSession = null;
   let preparedStart = null;
+  let pendingOpening = null;
   let briefingSequence=0;
   const briefing=document.getElementById('call-briefing');
   const briefingText=document.getElementById('call-briefing-text');
@@ -378,6 +379,7 @@
     setCallState("active", "Đang chuẩn bị micro…", true, true);
     const run = callRun;
     sessionId=response.session_id;
+    pendingOpening=response;
     latestCallTurn=0;
     setPlayerContext(response.practice_context);
     currentVoice = pickCallerVoice();
@@ -387,7 +389,7 @@
     await micReady;
     if (run !== callRun) return;
     callStatus.textContent = "Người gọi đang nói…";
-    const played = await speakLine(response.bot_text,run,response);
+    const played = await speakLine("Alo?",run);
     if (run !== callRun) return;
     if (!played) addSubtitle("notice", "Không phát được âm thanh. Lời người gọi vẫn có trong phụ đề.");
     waitForReply();
@@ -415,18 +417,26 @@
     callStatus.textContent = "Đang xử lý câu trả lời…";
     try {
       const replyStarted = performance.now();
-      const response = await Api.submitCallTurn(sessionId, text, elapsed);
-      if (run !== callRun) return;
-      latestCallTurn = response.turn_no;
-      response.audio_session_id=sessionId;
-      void inbox.refresh();
-      if (isMixed()) void refreshPractice();
-      const intent = intentNames[response.intent] ?? "Chưa xác định";
-      const method = intentMethods[response.intent_method] ?? "Không rõ";
-      addSubtitleInfo(subtitle, `Nhận dạng giọng: ${recognition} · Ý định: ${intent} · Cách gán nhãn: ${method}`);
-      if (response.ended) {
-        sessionId = null;
-        window.ArenaHistory?.refreshAll();
+      let response;
+      const opening=pendingOpening;
+      pendingOpening=null;
+      if (opening && CallOpening.isGreeting(text)) {
+        response={...opening,bot_text:CallOpening.afterHello(opening.bot_text)};
+        addSubtitleInfo(subtitle,`Nhận dạng giọng: ${recognition} · Lượt chào, chưa gán nhãn ý định`);
+      } else {
+        response = await Api.submitCallTurn(sessionId, text, elapsed);
+        if (run !== callRun) return;
+        latestCallTurn = response.turn_no;
+        response.audio_session_id=sessionId;
+        void inbox.refresh();
+        if (isMixed()) void refreshPractice();
+        const intent = intentNames[response.intent] ?? "Chưa xác định";
+        const method = intentMethods[response.intent_method] ?? "Không rõ";
+        addSubtitleInfo(subtitle, `Nhận dạng giọng: ${recognition} · Ý định: ${intent} · Cách gán nhãn: ${method}`);
+        if (response.ended) {
+          sessionId = null;
+          window.ArenaHistory?.refreshAll();
+        }
       }
 
       const line = response.bot_text;
@@ -740,6 +750,7 @@
 
   function setCallState(state, label, moveFocus = false, preservePrepared = false) {
     const run = ++callRun;
+    pendingOpening=null;
     let finishing=null;
     clearInterval(timer);
     timer = null;
