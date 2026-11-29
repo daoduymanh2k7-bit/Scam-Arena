@@ -18,9 +18,9 @@ Similarity is considered only for clear refusal, compliance, doubt and hang-up i
 
 Every newly validated LLM reply, including regenerated alternatives and replies dependent on summaries, simulated messages or app checks, is archived in `dialogue_lines` with `review_status=pending`. Storage does not authorize reuse. The background judge automatically processes them using the message-mode X-APIKEY credentials, model and configured failover order. Admins only inspect decisions, model, reason, attempt count and eligibility percentages under Scenarios → Saved LLM replies. No manual approval is required. The optional existing admin API remains available for maintenance.
 
-The worker claims one durable database job every 15 seconds per process with `FOR UPDATE SKIP LOCKED`, a 120-second lease and a token guarding stale completions. It releases database locks before the external request. Requests have up to 30 seconds total (also capped by `XAPIKEY_TIMEOUT_SECONDS`) and up to 20 seconds per model, without changing foreground request timeouts. API errors, invalid JSON and uncertain verdicts retry after five minutes, at most three attempts; exhausted or interrupted final attempts are excluded automatically. `LINE_REVIEW_ENABLED=false` disables processing. Missing message credentials leave pending rows excluded from reuse.
+The worker claims one durable database job on alternating reply/Rasa turns, separated by 15 seconds per process with `FOR UPDATE SKIP LOCKED`, a 120-second lease and a token guarding stale completions. It releases database locks before the external request. Requests have up to 30 seconds total (also capped by `XAPIKEY_TIMEOUT_SECONDS`) and up to 20 seconds per model, without changing foreground request timeouts. API errors, invalid JSON and uncertain verdicts retry after five minutes, at most three attempts; exhausted or interrupted final attempts are excluded automatically. `LINE_REVIEW_ENABLED=false` disables processing. Missing message credentials leave pending rows excluded from reuse.
 
-Each judge sees a bounded masked snapshot of the actual generation context, not API keys or private OTP bodies. It must return six strict boolean criteria and an approved/rejected/uncertain decision. Approval requires every criterion to pass plus current technical checks. Criteria, grounded context and step checks cover response relevance, contradictions, unimplemented screens, unsupported facts, dangling promises and wrong endings. Candidate/dialogue text is explicitly untrusted. AI judgments are fallible; tests of workflow do not establish real-model evaluation accuracy.
+Each judge sees a bounded masked snapshot of the actual generation context, not API keys or private OTP bodies. It must return the complete versioned set of 15 atomic Boolean reply checks and an approved/rejected/uncertain decision. Approval requires every criterion to pass plus current technical checks. Criteria, grounded context and step checks cover response relevance, contradictions, unimplemented screens, unsupported facts, dangling promises and wrong endings. Candidate/dialogue text is explicitly untrusted. AI judgments are fallible; tests of workflow do not establish real-model evaluation accuracy.
 
 AI decisions record model, reason, exact/semantic scope and timestamp; feedback, prompt and active scenario version are rechecked before committing approval. Context-dependent replies always have exact scope. Context-free replies may receive semantic scope. Exact-scope rows cannot enter semantic lookup. A failure to persist the archive does not lose the current valid reply.
 
@@ -56,3 +56,25 @@ docker exec scam-arena python backend/tools/check_user_store.py --username USERN
 ```
 
 No account deletion, database merging or reset is required for these changes.
+
+
+## Task-specific CheckEval adaptation
+
+The implementation follows the decomposed Boolean-question approach in [CheckEval](https://arxiv.org/abs/2403.18771), with application-specific fixed questions in `backend/app/arena/checkeval.py`. This is an adaptation, not a reproduction of the paper's checklist-generation pipeline, benchmark scores or human validation. No numerical score compensates for a failed critical check. Displayed passed/total counts are diagnostic, not calibrated probabilities.
+
+Reply evaluation now has 15 narrow checks covering facts, notifications, actual app observations, negation, repetitions, step boundaries, endings and answerable handoffs. Old AI verdicts from another checklist version are excluded from cache and requeued. The database retains the version, individual binary answers, count and evaluator metadata.
+
+Rasa sample evaluation has 10 separate checks and proposes one intent without seeing the old label. It preserves the exact filtered original utterance and captures the original preceding caller line, prior turns and requested action. Context-dependent short acknowledgements are excluded from a text-only training corpus if the intent would be ambiguous without the caller. Unknown, private, malformed and uncertain samples do not enter training. Errors and uncertainty retry at most three times, then the sample is skipped. File leases and source signatures reject late results and recover after interruption. API requests never hold the workspace lock.
+
+`RASA_CHECKEVAL_ENABLED=true` enables automatic collection and labeling with the existing message key/model. Reply and Rasa jobs share a single sequential scheduler to avoid doubling background API concurrency. Rasa samples have stable approximately 80/20 speaker-based assignment; existing split locks are preserved. The export removes normalized overlaps and conflicting labels across splits, excludes repository training/evaluation phrases, and writes `checkeval-candidate.json` only as ready when both groups contain reviewed unique samples. Exported batches and live Rasa models are never overwritten by this worker. The existing train-and-compare pipeline must validate a candidate before any future live model promotion; passing CheckEval alone is not evidence that retraining improved recognition.
+
+The Rasa admin page is a read-only audit view with automatic 30-second refresh while visible, labels, judge model and per-question answers. Existing admin maintenance endpoints remain available, but no manual action is required for normal collection, review or split assignment.
+
+Tests use deterministic fixtures and mocked evaluators to validate workflow and leakage guards. They do not establish the real judge's accuracy in Vietnamese.
+
+
+## Compact global reply catalog
+
+Scenarios → All LLM replies opens a four-column compact table across every scenario version, including historical and archived versions. The admin-only `/api/arena/admin/lines` endpoint performs literal substring search, scenario/state filtering and bounded pagination (50 rows by default, at most 100). Only summary fields are sent for the list. Opening a row loads full text and the evaluation checklist from the admin-only detail endpoint. Original context snapshots and hashes are never included. Trigger samples are masked before display. Historical versions are marked in detail and are not considered reusable merely because a prior evaluation approved them.
+
+Danh sách câu LLM có cột thời gian tạo, hiển thị ngày và giờ Việt Nam (UTC+7), không tăng chiều cao dòng.

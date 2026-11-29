@@ -24,6 +24,9 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY --chown=app:app backend /app/backend
 COPY --chown=app:app rasa/evaluation/dataset_workflow.py /app/rasa/evaluation/dataset_workflow.py
+COPY --chown=app:app rasa/data /app/rasa/data
+COPY --chown=app:app rasa/evaluation/training /app/rasa/evaluation/training
+COPY --chown=app:app rasa/evaluation/heldout.tsv /app/rasa/evaluation/heldout.tsv
 COPY --chown=app:app frontend /app/frontend
 COPY --from=vad-assets --chown=app:app /assets /app/frontend/static/vendor/vad
 COPY --chown=app:app data /app/data

@@ -1,61 +1,70 @@
 (() => {
   'use strict';
-  const $=id=>document.getElementById('admin-llm-'+id);
-  const dialog=$('dialog');if(!dialog)return;
-  const intents={verify:'Tự xác minh',refuse:'Từ chối',doubt:'Nghi ngờ',comply:'Đồng ý',share_sensitive:'Chia sẻ dữ liệu',transfer_money:'Chuyển tiền',hang_up:'Dừng liên lạc',unknown:'Chưa rõ'};
-  const reviewNames={legacy:'Dữ liệu cũ',pending:'Chờ AI đánh giá',approved:'Đã duyệt',rejected:'Đã loại'};
-  const reasons={awaiting_review:'Đang chờ AI đánh giá',review_rejected:'Đã bị loại khỏi kho dùng lại',basic_check_failed:'Không đạt bộ lọc cơ bản hiện tại',disabled:'Câu đã bị tắt',negative_preference:'Mức ưu tiên âm',old_prompt:'Khác phiên bản prompt hiện tại',missing_context:'Chưa có khóa bối cảnh (dữ liệu cũ)',missing_match_key:'Không có khóa khớp câu người chơi',unknown_intent:'Ý định chưa rõ',terminal_node:'Bước kết thúc dùng câu cố định',scenario_not_published:'Kịch bản chưa được phát hành'};
-  let scenario=null,page=1;
-  const size=20;
-  function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;}
-  function entries(){
-    return (scenario?.nodes||[]).flatMap(node=>(node.lines||[]).filter(line=>line.source==='llm').map(line=>({...line,node})));
+  const $=id=>document.getElementById('admin-llm-'+id),dialog=$('dialog');if(!dialog)return;
+  const names={legacy:'Dữ liệu cũ',pending:'Chờ AI',approved:'Đã duyệt',rejected:'Đã loại'};
+  let offset=0,total=0,sequence=0,controller=null,debounce=null;
+  const limit=50;
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e;};
+  async function request(path,signal){const r=await fetch('/api/arena/admin/lines'+path,{cache:'no-store',signal});const data=await r.json();if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Chưa tải được danh sách.');return data;}
+  const timeFormat=new Intl.DateTimeFormat('vi-VN',{timeZone:'Asia/Ho_Chi_Minh',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const formatTime=value=>{const date=value?new Date(value):null;return date&&!Number.isNaN(date.getTime())?timeFormat.format(date):'—';};
+  function addDetail(row,line,button){
+    let detail=null;
+    const toggle=async()=>{
+      if(detail){const open=detail.hidden;detail.hidden=!open;button.setAttribute('aria-expanded',String(open));return;}
+      detail=el('tr','llm-catalog-detail');const cell=el('td');cell.colSpan=5;cell.textContent='Đang tải chi tiết…';detail.append(cell);row.after(detail);button.setAttribute('aria-expanded','true');
+      try{
+        const data=await request('/'+encodeURIComponent(line.line_id));if(!detail.isConnected)return;
+        cell.replaceChildren();
+        cell.append(el('p','',`#${data.line_id} · ${data.scenario_title} · phiên bản ${data.revision}${data.active_version?'':' (cũ)'} · bước ${data.node_key}`));
+        cell.append(el('p','','Người chơi: '+(data.trigger_text||'Dữ liệu cũ chưa lưu câu kích hoạt.')),el('p','','AI: '+data.line_text));
+        cell.append(el('p','',`Model tạo: ${data.model||'—'} · Model duyệt: ${data.judge_model||'—'} · Đã dùng lại: ${data.use_count||0} lần`));
+        cell.append(el('p','',data.cache_candidate?'Đủ điều kiện sơ bộ; vẫn phải khớp ý định, bước và bối cảnh.':'Chưa đủ điều kiện dùng lại: '+(data.cache_blockers||[]).join(', ')));
+        if(data.judge_reason)cell.append(el('p','','Lý do: '+data.judge_reason));
+        if(data.judge_checklist){const checks=el('details');checks.append(el('summary','',`CheckEval: ${data.judge_checklist.passed}/${data.judge_checklist.total} tiêu chí đạt`));for(const item of data.judge_checklist.items||[])checks.append(el('p','',`${item.passed?'✓':'✗'} ${item.question}`));cell.append(checks);}
+      }catch(e){if(detail.isConnected)cell.textContent=e.message;}
+    };
+    button.onclick=event=>{event.stopPropagation();void toggle();};row.onclick=()=>void toggle();
   }
-  function render(){
-    const all=entries(),search=$('search').value.trim().toLocaleLowerCase('vi'),state=$('state').value;
-    const rows=all.filter(line=>(!search||line.line_text.toLocaleLowerCase('vi').includes(search))&&(state==='all'||(state==='candidate'?line.cache_candidate:state==='blocked'?!line.cache_candidate:(line.review_status||'legacy')===state)));
-    const pages=Math.max(1,Math.ceil(rows.length/size));page=Math.max(1,Math.min(page,pages));
-    $('list').replaceChildren();
-    $('title').textContent=scenario?`${scenario.title} · Câu LLM đã lưu`:'Câu LLM đã lưu';
-    const eligible=all.filter(l=>l.cache_candidate).length,pending=all.filter(l=>l.review_status==='pending').length;
-    $('status').textContent=`Đủ điều kiện: ${eligible}/${all.length} (${all.length?(eligible/all.length*100).toLocaleString('vi-VN',{maximumFractionDigits:1}):0}%) · Chờ đánh giá: ${pending} · Phiên bản kịch bản ${scenario?.revision??'—'} · ${all.length} câu LLM đã lưu · ${rows.length} câu phù hợp bộ lọc`;
-    if(!rows.length)$('list').append(el('p','llm-library-note',all.length?'Không có câu phù hợp bộ lọc.':'Phiên bản kịch bản này chưa có câu LLM được lưu. Câu LLM mới qua kiểm tra sẽ được lưu vào danh sách chờ đánh giá.'));
-    for(const line of rows.slice((page-1)*size,page*size)){
-      const row=el('article','llm-library-row');
-      const content=el('div');content.append(el('p','llm-library-text',line.line_text));
-      content.append(el('small','llm-library-meta',`#${line.line_id} · ${line.node.node_key} · ${intents[line.intent]||line.intent||'Chưa gắn ý định'}${line.is_reprompt?' · Hỏi lại':''}`));
-      const info=el('details','llm-library-info');info.append(el('summary','','Thông tin câu'));
-      const created=line.created_at?new Date(line.created_at).toLocaleString('vi-VN'):'Chưa ghi nhận';
-      info.append(el('p','',`Model: ${line.model||'Chưa ghi nhận'} · Prompt: ${line.prompt_version||'Chưa ghi nhận'} · Tạo: ${created}`));
-      info.append(el('p','',`Kiểm tra cơ bản hiện tại: ${line.basic_check_passed?'Đạt':'Không đạt'}; tính phù hợp bối cảnh được kiểm tra khi chọn câu.`));
-      info.append(el('p','',`Trạng thái duyệt: ${reviewNames[line.review_status||'legacy']} · ${line.depends_on_context?'Phụ thuộc ngữ cảnh; chỉ khớp chính xác câu người chơi và toàn bộ khóa bối cảnh.':'Vẫn phải khớp ý định, bước và bối cảnh khi dùng lại.'}`));
-      content.append(info);
-      const eligibility=el('div','llm-library-eligibility');
-      eligibility.append(el('span','llm-library-badge'+(line.cache_candidate?' is-candidate':''),line.cache_candidate?'Đủ điều kiện sơ bộ':'Chưa đủ điều kiện dùng lại'));
-      for(const reason of line.cache_blockers||[])eligibility.append(el('small','',reasons[reason]||reason));
-      eligibility.append(el('small','',reviewNames[line.review_status||'legacy']));
-      if(line.judge_model)eligibility.append(el('small','',`AI đánh giá: ${line.judge_model}`));
-      if(line.judge_reason)eligibility.append(el('small','',`Kết quả: ${line.judge_reason}`));
-      if(line.judge_attempts)eligibility.append(el('small','',`Đã xử lý ${line.judge_attempts}/3 lần`));
-      const usage=el('div','llm-library-usage',`${line.use_count??0} lần dùng lại trước đây`);usage.append(el('small','',`Ưu tiên: ${line.preference_score??0}`));
-      row.append(content,eligibility,usage);$('list').append(row);
+  function render(data){
+    total=data.total;$('list').replaceChildren();dialog.querySelector('.llm-catalog-scroll').scrollTop=0;
+    for(const line of data.rows){
+      const row=el('tr','llm-catalog-row');row.dataset.lineId=line.line_id;
+      const scenario=el('td');const button=el('button','llm-catalog-open','› '+(line.scenario_title||line.scenario_key));button.type='button';button.title=`Xem chi tiết câu #${line.line_id} · phiên bản ${line.revision}`;button.setAttribute('aria-expanded','false');scenario.append(button);
+      const trigger=el('td','llm-catalog-clip',line.trigger_text||'—');trigger.title=line.trigger_text||'Chưa có câu kích hoạt';
+      const reply=el('td','llm-catalog-clip',line.line_text);reply.title=line.line_text;
+      const state=el('td');state.append(el('span','llm-library-badge '+(line.review_status==='approved'?'is-candidate':''),names[line.review_status]||'Dữ liệu cũ'));
+      const time=el('td','llm-catalog-time',formatTime(line.created_at));time.title='Thời gian tạo câu · Giờ Việt Nam (UTC+7)';
+      row.append(scenario,trigger,reply,state,time);$('list').append(row);addDetail(row,line,button);
     }
-    $('prev').disabled=page<=1;$('next').disabled=page>=pages;$('page').textContent=`Trang ${page}/${pages}`;
+    if(!data.rows.length){const row=el('tr'),cell=el('td','','Không có câu phù hợp.');cell.colSpan=5;row.append(cell);$('list').append(row);}
+    const selected=$('scenario').value;$('scenario').replaceChildren(new Option('Tất cả kịch bản',''),...data.scenarios.map(s=>new Option(s.title||s.key,s.key)));$('scenario').value=selected;
+    $('status').textContent=`${total} câu · Bao gồm mọi phiên bản kịch bản · Bấm một dòng để xem đầy đủ.`;
+    $('page').textContent=`${total?offset+1:0}–${Math.min(total,offset+limit)} / ${total}`;
+    $('prev').disabled=offset===0;$('next').disabled=offset+limit>=total;
   }
-  document.addEventListener('arena:admin-scenario-selected',event=>{
-    const changed=scenario?.key!==event.detail?.key;scenario=event.detail;$('open').disabled=!scenario;$('refresh').disabled=false;
-    if(changed){page=1;$('search').value='';$('state').value='all';}
-    if(dialog.open)render();
-  });
-  document.addEventListener('arena:admin-library-error',event=>{
-    $('refresh').disabled=false;if(dialog.open)$('status').textContent=`Không tải lại được: ${event.detail}`;
-  });
-  $('open').onclick=()=>{if(!scenario)return;render();if(!dialog.open)dialog.show();$('search').focus();$('refresh').click();};
+  async function load(){
+    clearTimeout(debounce);controller?.abort();controller=new AbortController();const run=++sequence;
+    $('refresh').disabled=true;$('status').textContent='Đang tải…';$('prev').disabled=$('next').disabled=true;
+    try{
+      const query=new URLSearchParams({q:$('search').value.trim(),state:$('state').value,scenario:$('scenario').value,offset:String(offset),limit:String(limit)});
+      const data=await request('?'+query,controller.signal);if(run!==sequence)return;
+      if(offset>=data.total&&offset>0){offset=0;void load();return;}
+      render(data);
+    }catch(e){if(run===sequence&&e.name!=='AbortError'){$('list').replaceChildren();$('status').textContent=e.message;}}
+    finally{if(run===sequence)$('refresh').disabled=false;}
+  }
+  $('open').disabled=false;$('open').textContent='Tất cả câu LLM';
+  $('open').onclick=()=>{if(!dialog.open)dialog.show();$('title').textContent='Tất cả câu LLM';void load();};
   $('close').onclick=()=>{dialog.close();$('open').focus();};
-  dialog.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();$('close').click();}});
-  document.addEventListener('arena:viewchange',event=>{if(event.detail.mode!=='scenarios'&&dialog.open)dialog.close();});
-  $('filters').onsubmit=event=>{event.preventDefault();page=1;render();};
-  $('search').oninput=$('state').onchange=()=>{page=1;render();};
-  $('prev').onclick=()=>{page--;render();};$('next').onclick=()=>{page++;render();};
-  $('refresh').onclick=()=>{$('refresh').disabled=true;$('status').textContent='Đang tải lại kho lời thoại…';document.dispatchEvent(new CustomEvent('arena:admin-library-refresh'));};
+  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();$('close').click();}});
+  document.addEventListener('arena:viewchange',event=>{
+    if(event.detail.mode!=='scenarios'&&dialog.open)dialog.close();
+    if(event.detail.mode==='login'){sequence++;controller?.abort();clearTimeout(debounce);$('list').replaceChildren();offset=total=0;}
+  });
+  $('filters').onsubmit=e=>{e.preventDefault();offset=0;void load();};
+  $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{offset=0;void load();},250);};
+  $('state').onchange=$('scenario').onchange=()=>{offset=0;void load();};
+  $('approved').onclick=()=>{$('state').value='approved';offset=0;void load();};
+  $('refresh').onclick=()=>void load();$('prev').onclick=()=>{offset=Math.max(0,offset-limit);void load();};$('next').onclick=()=>{offset+=limit;void load();};
 })();

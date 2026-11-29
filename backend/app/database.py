@@ -358,6 +358,8 @@ def _create_dialogue_tables(cursor: Any) -> None:
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS review_context JSONB;
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_model TEXT;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_version TEXT;
+        ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_checklist JSONB;
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_reason TEXT;
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_scope TEXT NOT NULL DEFAULT 'legacy';
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS judge_attempts INTEGER NOT NULL DEFAULT 0;

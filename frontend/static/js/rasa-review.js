@@ -48,27 +48,16 @@
   }
 
   function render(data) {
-    $("count").textContent = `${data.pending} chờ duyệt · ${data.reviewed} đã xử lý`;
+    $("count").textContent = `${data.pending} chờ AI đánh giá · ${data.reviewed} đã xử lý`;
     const accounts = new Map();
     $("speakers").replaceChildren(...data.speakers.map((speaker, index) => {
       const name = `Tài khoản ${index + 1}`;
       accounts.set(speaker.speaker, name);
       const row = node("div", "", "rasa-speaker-row");
       const caption = node("label", `${name} · ${speaker.count} mẫu`);
-      const select = picker(
-        [["", "Chưa chọn nhóm"], ["train", "Huấn luyện"], ["holdout", "Kiểm thử"]],
-        speaker.split, `Nhóm của ${name}`,
-      );
-      select.disabled = speaker.locked;
-      select.addEventListener("change", async () => {
-        const saved = await run(() => request(`/speakers/${encodeURIComponent(speaker.speaker)}`, "PATCH", {
-          expected_split: speaker.split, split: select.value || null,
-        }));
-        if (!saved) select.value = speaker.split ?? "";
-      });
-      caption.append(select);
+      caption.append(node('p',speaker.split==='train'?'Huấn luyện':speaker.split==='holdout'?'Kiểm thử':'Đang tự chia nhóm','rasa-review-note'));
       row.append(caption);
-      if (speaker.locked) row.append(node("small", "Đã khóa nhóm sau khi xuất"));
+      if(speaker.locked)row.append(node('small','Nhóm được giữ cố định sau khi xuất dữ liệu'));
       return row;
     }));
     $("samples").replaceChildren(...data.samples.map((sample, index) => {
@@ -79,21 +68,16 @@
         node("p", `${account} · ${source}`, "rasa-review-note"),
         node("p", sample.text, "rasa-sample-text"),
       );
-      const form = node("form", "", "rasa-sample-actions");
-      const select = picker(intents, sample.intent, `Nhãn mẫu ${offset + index + 1}`);
-      const save = node("button", "Lưu nhãn", "admin-small-button");
-      save.type = "submit";
-      save.disabled = true;
-      select.addEventListener("change", () => { save.disabled = select.value === (sample.intent ?? ""); });
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const saved = await run(() => request(`/samples/${encodeURIComponent(sample.sample)}`, "PATCH", {
-          expected_intent: sample.intent, intent: select.value || null,
-        }));
-        if (saved) $("count").textContent += " · Đã lưu";
-      });
-      form.append(select, save);
-      row.append(form);
+      const audit=sample.checkeval||{};
+      row.append(node('p',`Nhãn: ${intents.find(([key])=>key===sample.intent)?.[1]||'Chờ AI gán nhãn'}`));
+      row.append(node('small',audit.status==='approved'?'CheckEval: đạt':audit.status==='rejected'?'CheckEval: loại':audit.status==='pending'?'CheckEval: đang chờ':'Dữ liệu cũ'));
+      if(audit.model)row.append(node('p',`Model: ${audit.model}`,'rasa-review-note'));
+      if(audit.reason)row.append(node('p',audit.reason,'rasa-review-note'));
+      if(audit.trace){
+        const detail=node('details');detail.append(node('summary',`Checklist: ${audit.trace.passed}/${audit.trace.total} tiêu chí đạt`));
+        for(const item of audit.trace.items||[])detail.append(node('p',`${item.passed?'✓':'✗'} ${item.question}`,'rasa-review-note'));
+        row.append(detail);
+      }
       return row;
     }));
     if (!data.samples.length) $("samples").append(node("p", "Không có mẫu trong danh sách này.", "rasa-review-note"));
@@ -134,12 +118,13 @@
     }
   }
 
+  setInterval(()=>{if(document.body.dataset.workspace==='rasa'&&!document.hidden&&!busy)void run();},30000);
   document.addEventListener("arena:viewchange", event => {
     if(event.detail.mode!=="rasa")return;
     offset = 0;
     run();
   });
-  $("collect").addEventListener("click", () => run(() => request("/collect", "POST")));
+  $("collect").addEventListener("click", () => run());
   $("filter").addEventListener("change", () => { offset = 0; run(); });
   $("prev").addEventListener("click", () => { offset -= pageSize; run(); });
   $("next").addEventListener("click", () => { offset += pageSize; run(); });

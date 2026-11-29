@@ -42,6 +42,11 @@ def context_cache_key(context):
     return hashlib.sha256(json.dumps(stable,ensure_ascii=False,sort_keys=True,default=str).encode()).hexdigest()
 
 
+def _valid_cached(row,player_text,context):
+    from app.arena.checkeval import VERSION
+    return (not row.get('judge_model') or row.get('judge_version')==VERSION) and validate_line(row['line_text'],player_text,context)
+
+
 def validate_line(text, player_text='', context=None):
     if not isinstance(text,str): return None
     text=text.strip()
@@ -299,12 +304,12 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
             if has_memory and norm and intent!='unknown':
                 cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status='approved' AND enabled AND preference_score>=0 AND cache_context_hash=%s ORDER BY preference_score DESC,line_id LIMIT 1",params[1:]+(norm,fingerprint))
                 cached=cur.fetchone()
-                if cached and validate_line(cached['line_text'],user_text_masked,context):return _use(cur,cached,'cache_exact',start)
+                if cached and _valid_cached(cached,user_text_masked,context):return _use(cur,cached,'cache_exact',start)
             if not has_memory:
                 if norm and intent != 'unknown' and not has_memory:
                     cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND preference_score >= 0 AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 1",params[1:]+(norm,fingerprint)); row=cur.fetchone()
-                    if row and row.get('cache_context_hash')==fingerprint and validate_line(row['line_text'],user_text_masked,context): return _use(cur,row,'cache_exact',start)
-                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",params[1:]+(fingerprint,)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
+                    if row and row.get('cache_context_hash')==fingerprint and _valid_cached(row,user_text_masked,context): return _use(cur,row,'cache_exact',start)
+                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",params[1:]+(fingerprint,)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and _valid_cached(r,user_text_masked,context)]
                 prev=None
                 cur.execute("SELECT bot_reply_text FROM call_turns WHERE session_id=%s ORDER BY turn_no DESC LIMIT 1",(session_id,)); p=cur.fetchone(); prev=p['bot_reply_text'] if p else None
                 if norm and intent != 'unknown':
@@ -319,7 +324,7 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
         if not fingerprint or intent == 'unknown' or (context and (context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'))): return fixed
         try:
             with get_connection_pool().connection() as c,c.cursor() as cur:
-                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and validate_line(r['line_text'],user_text_masked,context)]
+                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and _valid_cached(r,user_text_masked,context)]
                 cur.execute("SELECT bot_reply_text FROM call_turns WHERE session_id=%s ORDER BY turn_no DESC LIMIT 1",(session_id,)); prev=cur.fetchone()
                 if norm:
                     exact=next((r for r in rows if r.get('player_text_norm')==norm and r.get('preference_score',0)>=0),None)

@@ -69,6 +69,7 @@ def review_queue(
             rows.append({
                 "sample": row["sample"], "speaker": row["speaker"], "style": row["style"],
                 "text": text, "intent": row["intent"],
+                "checkeval": {k:v for k,v in row.get('checkeval',{}).items() if k in {'version','status','model','reason','attempts','trace'}},
             })
     counts = Counter(row["speaker"] for row in rows)
     pending = sum(row["intent"] is None for row in rows)

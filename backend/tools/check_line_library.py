@@ -23,7 +23,7 @@ def run():
             line=c.execute("""INSERT INTO dialogue_lines(node_id,intent,is_reprompt,line_text,source,model,prompt_version,
                 player_text_norm,player_text_sample,cache_context_hash,use_count) VALUES(%s,'verify',false,%s,'llm','fixture-model',%s,%s,%s,%s,3)
                 RETURNING line_id""",(node['node_id'],'Anh chị có thể kiểm tra lại giúp tôi.',os.getenv('LINE_PROMPT_VERSION','v3'),
-                'private player sample','private player sample','private-context-hash')).fetchone()
+                'private player sample','Liên hệ a@b.com mã 123456','private-context-hash')).fetchone()
         def find():
             scenario=next(s for s in call_service.list_admin_scenario_graphs() if s['key']==node['scenario_name'])
             stage=next(n for n in scenario['nodes'] if n['node_id']==node['node_id'])
@@ -33,9 +33,24 @@ def run():
         assert value['model']=='fixture-model' and value['created_at']
         assert 'player_text_sample' not in value and 'player_text_norm' not in value and 'cache_context_hash' not in value
         assert 'private player sample' not in str(value) and 'private-context-hash' not in str(value)
+        assert value['trigger_source']=='sample' and '[email]' in value['trigger_text'] and '****' in value['trigger_text']
+        assert 'a@b.com' not in str(value) and '123456' not in str(value)
         with database.get_connection_pool().connection() as c:
             c.execute('UPDATE dialogue_lines SET enabled=false,preference_score=-1 WHERE line_id=%s',(line['line_id'],))
         changed=find()
+        from app.arena.llm_catalog import catalog,detail
+        global_list=catalog(limit=1)
+        with database.get_connection_pool().connection() as c:
+            expected=c.execute("SELECT count(*) AS n FROM dialogue_lines WHERE source='llm'").fetchone()['n']
+        assert global_list['total']==expected and len(global_list['rows'])<=1
+        assert global_list['rows'][0]['created_at']
+        record=detail(line['line_id'])
+        assert '[email]' in record['trigger_text'] and '123456' not in str(record)
+        assert 'player_text_sample' not in record and 'cache_context_hash' not in record and 'review_context' not in record
+        assert catalog(query='Anh chị có thể kiểm tra lại giúp tôi.')['total']>=1
+        assert catalog(query='%')['total']==0
+        assert all(r['review_status']=='approved' for r in catalog(state='approved')['rows'])
+        assert all(r['scenario_key']==node['scenario_name'] for r in catalog(scenario=node['scenario_name'])['rows'])
         assert not changed['cache_candidate'] and 'disabled' in changed['cache_blockers'] and 'negative_preference' in changed['cache_blockers']
         from unittest.mock import patch
         from fastapi import FastAPI
@@ -79,7 +94,7 @@ def run():
         def judge_response(*args,**kwargs):
             assert args[1]['interaction_mode']=='message'
             assert args[1]['context']['requested_action']
-            return {'decision':'approved','scope':'semantic','criteria':criteria,'reason':'Phù hợp theo bối cảnh.'},'message-fixture-model'
+            return {'checklist_version':judge.checkeval.VERSION,'decision':'approved','scope':'semantic','criteria':criteria,'reason':'Phù hợp theo bối cảnh.'},'message-fixture-model'
         with patch.object(judge,'settings',return_value=('fixture-key','message-fixture-model')),patch.object(judge,'request_json',side_effect=judge_response) as api,patch.dict(os.environ,{'LINE_REVIEW_ENABLED':'true'}):
             assert judge.run_once()
             with database.get_connection_pool().connection() as c:
@@ -87,7 +102,7 @@ def run():
                 assert audited['review_status']=='approved' and audited['judge_scope']=='exact'
                 assert audited['judge_model']=='message-fixture-model' and audited['reviewed_by'] is None and audited['reviewed_at']
                 c.execute("UPDATE dialogue_lines SET review_status='pending',judge_attempts=0,judge_next_attempt_at=now() WHERE line_id=%s",(different.line_id,))
-            uncertain={'decision':'uncertain','scope':'exact','criteria':criteria,'reason':'Chưa đủ căn cứ.'}
+            uncertain={'checklist_version':judge.checkeval.VERSION,'decision':'uncertain','scope':'exact','criteria':criteria,'reason':'Chưa đủ căn cứ.'}
             api.side_effect=None;api.return_value=(uncertain,'message-fixture-model')
             for attempt in range(1,4):
                 assert judge.run_once()
@@ -117,9 +132,27 @@ def run():
             calls=api.call_count;assert not judge.run_once();assert api.call_count==calls
             with database.get_connection_pool().connection() as c:
                 assert c.execute('SELECT review_status FROM dialogue_lines WHERE line_id=%s',(different.line_id,)).fetchone()['review_status']=='rejected'
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from types import SimpleNamespace
+        from app.arena import rasa_checkeval,checkeval
+        from rasa.evaluation.dataset_workflow import read_json
+        from app.arena.line_generator import LineResult
+        with patch.object(call_service,'detect_intent',return_value=SimpleNamespace(intent=SimpleNamespace(value='refuse'),matched_rule='fixture')),patch.object(call_service,'resolve_bot_line',side_effect=lambda **kw:LineResult(kw['fixed_text'],None,'fixed',0)):
+            call_service.submit_turn(session.session_id,'Tôi không muốn làm theo hướng dẫn này.',None,manager['user_id'])
+        with TemporaryDirectory() as folder,patch.object(rasa_checkeval,'workspace',return_value=Path(folder)),patch.object(rasa_checkeval,'settings',return_value=('fixture-key','fixture-model')),patch.object(rasa_checkeval,'request_json',return_value=({'checklist_version':checkeval.VERSION,'decision':'approved','intent':'refuse','criteria':{k:True for k in checkeval.INTENT},'reason':'Từ chối rõ ràng.'},'message-fixture-model')):
+            assert rasa_checkeval.run_once()
+            queue=read_json(Path(folder)/'review.json',{})
+            assert len(queue['rows'])==1
+            sample=queue['rows'][0]
+            assert sample['intent']=='refuse' and sample['context']['caller_line']
+            assert sample['checkeval']['trace']['passed']==len(checkeval.INTENT)
+            assert manager['user_id'] not in str(queue)
+            assert sample['speaker'] in queue['speakers'] and queue['speakers'][sample['speaker']] in {'train','holdout'}
+        print('PASS: database collection with original caller context, automatic Rasa CheckEval label, pseudonymization and speaker split')
         print('PASS: message-mode judge, automatic decision/audit, exact contextual scope, bounded uncertainty/API retry, concurrent feedback and interrupted-job recovery')
         print('PASS: contextual output archived pending, deduplicated per context, review auth/state, approved exact reuse, changed context and rejection excluded')
-        print('PASS: current-version line metadata, model/use count/time, eligibility updates and no player text or context-hash exposure')
+        print('PASS: current-version line metadata, model/use count/time, eligibility updates masked admin trigger samples and no raw sample/context-hash exposure')
     finally:
         database.close_database();database.DATABASE_URL=original
         if created:admin.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(name)))

@@ -78,9 +78,14 @@ def collect_rows(workspace, turns):
     for values in turns:
         turn_id,user_id,mode,raw=values[:4]
         reviewed_intent=values[4] if len(values)>4 else None
+        context=values[5] if len(values)>5 else None
+        if context:
+            from app.arena.line_judge import snapshot
+            context=snapshot(context)
         sample = fingerprint(salt, "turn", turn_id)
         if sample in known:
             existing=next(row for row in review['rows'] if row['sample']==sample)
+            if context and not existing.get('context'):existing['context']=context
             locked=read_json(workspace / 'split_lock.json',{})
             if (reviewed_intent in LABELS and existing['intent'] is None
                     and existing['speaker'] not in locked and allowed_text(raw)):
@@ -96,6 +101,7 @@ def collect_rows(workspace, turns):
             "sample": sample, "speaker": speaker, "style": "whisper" if mode == "call" else "message",
             "text": text, "intent": reviewed_intent if reviewed_intent in LABELS else None,
         })
+        if context:review["rows"][-1]["context"]=context
         known.add(sample)
         added += 1
     write_json(path, review)
@@ -111,9 +117,22 @@ def collect(workspace):
         connection.read_only = True
         cursor.execute("""
             SELECT t.turn_id, s.user_id, s.interaction_mode,
-                   COALESCE(r.corrected_text,t.user_text_masked),r.intent
+                   COALESCE(r.corrected_text,t.user_text_masked),r.intent,
+                   jsonb_build_object('player_text',COALESCE(r.corrected_text,t.user_text_masked),
+                     'caller_line',COALESCE(previous.bot_reply_text,opening.line_text,''),
+                     'requested_action',n.requested_action,'case_facts',s.case_parameters,
+                     'scenario_title',v.definition->>'title','scenario_family',v.definition->>'family',
+                     'recent_turns',COALESCE(history.turns,'[]'::jsonb))
             FROM call_turns AS t JOIN call_sessions AS s USING (session_id)
             LEFT JOIN reviewed_utterances r ON r.turn_id=t.turn_id
+            JOIN dialogue_nodes n ON n.node_id=t.node_id
+            JOIN scenario_versions v ON v.version_id=s.scenario_version_id
+            LEFT JOIN dialogue_lines opening ON opening.line_id=s.opening_line_id
+            LEFT JOIN LATERAL (SELECT p.bot_reply_text FROM call_turns p WHERE p.session_id=t.session_id
+                AND p.turn_no<t.turn_no ORDER BY p.turn_no DESC LIMIT 1) previous ON TRUE
+            LEFT JOIN LATERAL (SELECT jsonb_agg(x ORDER BY x.turn_no) AS turns FROM
+                (SELECT p.turn_no,p.user_text_masked AS player_text_masked,p.bot_reply_text AS bot_line FROM call_turns p
+                 WHERE p.session_id=t.session_id AND p.turn_no<t.turn_no ORDER BY p.turn_no DESC LIMIT 3) x) history ON TRUE
             WHERE s.user_id IS NOT NULL AND t.user_text_masked IS NOT NULL
             ORDER BY t.turn_id
         """)
@@ -130,6 +149,7 @@ def prepare(review, locked, excluded_keys, normalize):
     by_text = defaultdict(list)
     for row in review["rows"]:
         label = row["intent"]
+        if row.get("checkeval") and row["checkeval"].get("status")!="approved":continue
         if label is None or label == "skip":
             continue
         text = allowed_text(row["text"])

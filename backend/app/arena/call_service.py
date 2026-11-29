@@ -73,7 +73,11 @@ def list_admin_scenario_graphs() -> list[dict[str, Any]]:
                             'preference_score',l.preference_score,'model',l.model,'prompt_version',l.prompt_version,
                             'use_count',l.use_count,'created_at',l.created_at,'review_status',l.review_status,
                             'depends_on_context',l.depends_on_context,'reviewed_at',l.reviewed_at,
-                            'judge_model',l.judge_model,'judge_reason',l.judge_reason,'judge_scope',l.judge_scope,'judge_attempts',l.judge_attempts,
+                            'judge_version',l.judge_version,'judge_checklist',l.judge_checklist,'judge_model',l.judge_model,'judge_reason',l.judge_reason,'judge_scope',l.judge_scope,'judge_attempts',l.judge_attempts,
+                            'trigger_text',COALESCE(NULLIF(l.player_text_sample,''),NULLIF(l.review_context->>'player_text',''),NULLIF(l.player_text_norm,'')),
+                            'trigger_source',CASE WHEN COALESCE(l.player_text_sample,'')<>'' THEN 'sample'
+                                WHEN COALESCE(l.review_context->>'player_text','')<>'' THEN 'context'
+                                WHEN COALESCE(l.player_text_norm,'')<>'' THEN 'normalized' ELSE 'missing' END,
                             'has_context',COALESCE(l.cache_context_hash,'')<>'',
                             'has_match_key',COALESCE(l.player_text_norm,'')<>''
                           ) ORDER BY l.source,l.intent NULLS FIRST,l.is_reprompt,l.line_id)
@@ -89,6 +93,8 @@ def list_admin_scenario_graphs() -> list[dict[str, Any]]:
             for node in nodes:
                 for line in node['lines']:
                     line.update(describe(line,node,scenario['status']))
+                    from app.arena.conversation_memory import mask
+                    line['trigger_text']=mask(line['trigger_text'])[:1000] if line.get('source')=='llm' and line.get('trigger_text') else None
             cursor.execute(
                 """SELECT t.from_node_id,t.intent,t.to_node_id,t.score_delta,t.critical,t.feedback
                    FROM dialogue_transitions t

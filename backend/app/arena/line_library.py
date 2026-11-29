@@ -7,6 +7,8 @@ def describe(line,node,scenario_status):
     if line.get('source')!='llm':return {}
     basic_valid=bool(validate_line(line.get('line_text')))
     reasons=[]
+    from app.arena.checkeval import VERSION
+    if line.get('judge_model') and line.get('judge_version')!=VERSION:reasons.append('old_judge_checklist')
     status=line.get('review_status','legacy')
     if status=='pending':reasons.append('awaiting_review')
     if status=='rejected':reasons.append('review_rejected')

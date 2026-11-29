@@ -4,7 +4,7 @@ import logging
 from uuid import UUID
 from typing import Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.arena import call_service
 from app.arena.conversation_memory import schedule_summary, read_memory, interval as summary_interval
@@ -199,3 +199,15 @@ class ReviewLineRequest(BaseModel):
 def review_stored_line(line_id:int,body:ReviewLineRequest,user:dict=Depends(require_admin)):
     from app.arena.line_library import review
     return review(line_id,body.decision,body.expected_status,user['user_id'])
+
+
+@router.get('/admin/lines',dependencies=[Depends(require_admin)])
+def llm_catalog(q:str=Query(default='',max_length=200),state:Literal['all','legacy','pending','approved','rejected']='all',
+                scenario:str=Query(default='',max_length=200),offset:int=Query(default=0,ge=0),limit:int=Query(default=50,ge=1,le=100)):
+    from app.arena.llm_catalog import catalog
+    return catalog(q,state,scenario,offset,limit)
+
+@router.get('/admin/lines/{line_id}',dependencies=[Depends(require_admin)])
+def llm_catalog_detail(line_id:int):
+    from app.arena.llm_catalog import detail
+    return detail(line_id)

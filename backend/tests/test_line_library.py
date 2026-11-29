@@ -77,3 +77,23 @@ def test_archiving_failure_does_not_replace_valid_generated_text(monkeypatch):
     from app.arena import line_generator
     monkeypatch.setattr(line_generator,'get_connection_pool',Mock(side_effect=RuntimeError('offline')))
     assert line_generator._archive_generated(1,'comply',False,'Một câu trả lời hợp lệ',{},'v3','normalized','hash',True,'model') is None
+
+
+def test_global_catalog_and_detail_are_admin_only_and_validate_pagination(monkeypatch):
+    from app.arena import llm_catalog
+    rows=Mock(return_value={'rows':[],'total':0,'scenarios':[],'offset':0,'limit':50})
+    detail=Mock(return_value={'line_id':1})
+    monkeypatch.setattr(llm_catalog,'catalog',rows);monkeypatch.setattr(llm_catalog,'detail',detail)
+    app=FastAPI();app.include_router(arena_routes.router)
+    with TestClient(app) as client:
+        for path in ['/api/arena/admin/lines','/api/arena/admin/lines/1']:
+            assert client.get(path).status_code==401
+        app.dependency_overrides[get_current_user]=lambda:{'role':'user'}
+        for path in ['/api/arena/admin/lines','/api/arena/admin/lines/1']:
+            assert client.get(path).status_code==403
+        rows.assert_not_called();detail.assert_not_called()
+        app.dependency_overrides[get_current_user]=lambda:{'role':'admin'}
+        assert client.get('/api/arena/admin/lines').status_code==200
+        assert client.get('/api/arena/admin/lines/1').json()=={'line_id':1}
+        for query in ['limit=101','offset=-1','state=invalid','q='+'x'*201]:
+            assert client.get('/api/arena/admin/lines?'+query).status_code==422

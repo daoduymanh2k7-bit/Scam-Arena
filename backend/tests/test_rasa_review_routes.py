@@ -40,3 +40,18 @@ def test_only_admin_can_access_and_change_rasa_review(tmp_path, monkeypatch):
     write_json(tmp_path / "split_lock.json", {"demo": "train"})
     response = client.patch(f"{endpoint}/speakers/demo", json={"split": "holdout", "expected_split": "train"})
     assert response.status_code == 409
+
+
+def test_checkeval_audit_does_not_expose_leases_or_full_context(tmp_path,monkeypatch):
+    monkeypatch.setenv('RASA_REVIEW_DIR',str(tmp_path))
+    write_json(tmp_path/'review.json',{'speakers':{'demo':'train'},'rows':[{'sample':'one','speaker':'demo','style':'message',
+        'text':'Tôi từ chối.','intent':'refuse','context':{'private':'hidden context'},
+        'checkeval':{'version':'fixture','status':'approved','model':'fixture','reason':'Đủ rõ.',
+                     'lease':'private-lease','lease_until':123,'trace':{'passed':10,'total':10,'items':[]}}}]})
+    app=FastAPI();app.include_router(router)
+    app.dependency_overrides[get_current_user]=lambda:{'role':'admin'}
+    with TestClient(app) as client:
+        response=client.get('/api/arena/admin/rasa-review?status=all')
+        assert response.status_code==200
+        assert response.json()['samples'][0]['checkeval']['trace']['passed']==10
+        assert 'private-lease' not in response.text and 'hidden context' not in response.text
