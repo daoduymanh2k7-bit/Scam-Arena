@@ -112,7 +112,7 @@ def install(cursor):
     reviewed=[json.loads(path.read_text(encoding='utf-8')) for path in sorted((root/'data/scenarios').glob('*.json'))]
     reviewed.extend(documents(base))
     for document in reviewed:
-        bundle='scenario-bundle-v7-character-openings'
+        bundle='scenario-bundle-v8-grounded-records'
         cursor.execute('SELECT version_id FROM practice_bundle_versions WHERE scenario_name=%s AND bundle_revision=%s',(document['id'],bundle))
         if cursor.fetchone(): continue
         cursor.execute("""SELECT s.active_version_id,EXISTS(SELECT 1 FROM practice_reviews r

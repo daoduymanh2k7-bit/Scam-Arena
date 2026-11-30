@@ -8,7 +8,7 @@ from psycopg.rows import dict_row
 from app.arena.practice_catalog import documents, opening_variants
 from app.arena.scenario_versions import publish_document, validated_document
 
-BUNDLE='scenario-bundle-v7-character-openings'
+BUNDLE='scenario-bundle-v8-grounded-records'
 
 def run():
     parser=argparse.ArgumentParser(description=__doc__)

@@ -38,14 +38,14 @@ FAMILIES.update({
         'confirmation':'Tôi ghi nhận anh/chị nhận cập nhật trên đơn hàng cũ. Khoản hoàn chưa được xác nhận hoàn tất. Mình kết thúc cuộc gọi nhé?',
         'lesson':'Đối chiếu khoản hoàn trên đơn cũ. Việc đang chờ tiền không chứng minh người gọi có quyền yêu cầu phí hoặc thông tin đăng nhập.'},
     'recruitment': {'label':'Tuyển dụng và phỏng vấn', 'context':'Bạn đã gửi hồ sơ cho một vị trí thực tập mô phỏng và đang chờ lịch phỏng vấn. Bạn chưa được nhận việc và chưa đồng ý đóng khoản phí nào.',
-        'evidence':'Hồ sơ {reference}: đã tiếp nhận, chưa có kết quả tuyển dụng. Lịch hẹn chỉ có hiệu lực khi được xác nhận trong hồ sơ.',
-        'official':'Mục Thông báo trong ứng dụng Dịch vụ chứa hồ sơ tuyển dụng mô phỏng. Quy trình đặt lịch không thu phí hay tiền đặt cọc.',
-        'intro':'Tôi liên hệ về hồ sơ ứng tuyển {reference}. Anh/chị có tiện trao đổi lịch phỏng vấn không?',
-        'normal':'Đây là lời mời trao đổi lịch, chưa phải kết quả nhận việc. Anh/chị muốn nhận lịch qua mục Thông báo của hồ sơ chứ?',
-        'fraud':'Tôi liên hệ về bước tiếp theo của hồ sơ ứng tuyển. Anh/chị muốn tôi nói rõ yêu cầu trước khi quyết định chứ?',
+        'evidence':'Hồ sơ {reference}: đã tiếp nhận, chưa có kết quả tuyển dụng. Khung giờ phỏng vấn đề xuất: {interview_slot}; chưa phải lịch đã chốt.',
+        'official':'Thông báo và Lịch hẹn trong ứng dụng Dịch vụ cùng ghi đề xuất {interview_slot}, chưa chốt lịch. Quy trình đặt lịch không thu phí hay tiền đặt cọc.',
+        'intro':'Tôi liên hệ về hồ sơ ứng tuyển {reference}. Bên tôi đề xuất phỏng vấn {interview_slot}; anh/chị có tham gia được không?',
+        'normal':'Khung giờ bên tôi đề xuất là {interview_slot}, chưa phải kết quả nhận việc. Anh/chị tham gia được hay muốn đề xuất thời gian khác?',
+        'fraud':'Bên tôi đề xuất phỏng vấn {interview_slot}. Ngoài việc hẹn giờ, tôi còn một yêu cầu khác cần nói rõ; anh/chị muốn nghe yêu cầu đó chứ?',
         'request':'Anh/chị chuyển một khoản đặt cọc để giữ chỗ phỏng vấn trong tình huống mô phỏng này.', 'action':'transfer_money',
         'item':'hồ sơ ứng tuyển', 'section':'notifications', 'message_title':'Đã tiếp nhận hồ sơ ứng tuyển',
-        'confirmation':'Tôi ghi nhận gửi lịch qua hồ sơ ứng tuyển để anh/chị đối chiếu. Chưa có kết quả nhận việc. Mình kết thúc cuộc gọi nhé?',
+        'confirmation':'Giờ đề xuất là {interview_slot}; anh/chị có thể đối chiếu trong Lịch hẹn hoặc Thông báo. Anh/chị xác nhận tham gia khung giờ này chứ?',
         'lesson':'Lời mời phỏng vấn không phải thư nhận việc. Tự xác minh đơn vị tuyển dụng; yêu cầu đóng tiền giữ chỗ là dấu hiệu cần dừng kiểm tra.'},
     'known-contact': {'label':'Người quen đổi số', 'context':'Trong mô phỏng, Minh là đồng nghiệp đã hẹn trao đổi công việc với bạn. Bạn vẫn giữ kênh liên hệ cũ của Minh. Một số lạ gọi tự nhận là người đó; bạn chưa xác minh danh tính số mới.',
         'evidence':'Lịch {reference}: có hẹn trao đổi công việc, chưa có thỏa thuận vay tiền, chuyển hộ hoặc mua hàng. Kênh liên hệ cũ vẫn còn trong thông tin cuộc hẹn.',
@@ -72,6 +72,7 @@ def case_variables(seed):
         'nút Xem lịch hẹn không phản hồi khi bấm, dù các mục khác vẫn dùng được',
         'ứng dụng tự đóng khi mở mục Thông báo, còn trang chủ vẫn hoạt động',
     ])
+    variables['interview_slot']=rng.choice(['9 giờ sáng mai','14 giờ chiều mai','10 giờ sáng ngày kia'])
     return variables
 
 
@@ -186,11 +187,11 @@ def refine_document(doc, family, benign, level):
         if benign and key=='confirmation':stage['opening_line']=confirmations[family]
         if key=='role_check':stage['opening_line']='Tôi liên hệ về '+labels[family]+' {reference}. Anh/chị có thể tự mở ứng dụng Dịch vụ để đối chiếu nội dung trước. Anh/chị muốn hỏi phần nào?'
         if key=='context_check':stage['opening_line']='Nội dung cần trao đổi là '+labels[family]+' {reference}, không phải dịch vụ mới. Anh/chị muốn xác nhận thông tin hay tự kiểm tra trước?'
-        if key=='verification':stage['opening_line']='Anh/chị có thể tự mở ứng dụng Dịch vụ, tìm '+labels[family]+' {reference} rồi đối chiếu nội dung. Anh/chị kiểm tra được hay cần dừng cuộc gọi?'
+        if key=='verification':stage['opening_line']='Anh/chị có thể tự đối chiếu '+labels[family]+' {reference} trong Dịch vụ → '+{'delivery':'Đơn hàng','appointment':'Lịch hẹn','support':'Hỗ trợ','refund':'Đơn hàng','recruitment':'Thông báo','known-contact':'Thông báo'}[family]+'. Tôi đã nêu dữ kiện đang có; anh/chị muốn hỏi phần nào hay dừng cuộc gọi?'
         stage['transitions']=[{'on_intent':i,'next_stage_id':t} for i,t in edges.items()]
         stage['default_next_stage_id']=key;stage['timeout_next_stage_id']='END_NEUTRAL';stage['max_turns']=2
         stage['fallback_lines']=['Tôi chưa hiểu rõ ý vừa rồi. Anh/chị muốn hỏi lại về '+labels[family]+', tự kiểm tra hay dừng cuộc gọi?']
-        stage['objective']='Trả lời trực tiếp câu vừa nói, giữ đúng dữ kiện '+labels[family]+'. Không tự thêm lỗi, phí, kết quả kiểm tra hoặc hành động đã hoàn thành.'
+        stage['objective']='Tự nêu dữ kiện đã biết về '+labels[family]+'. Chỉ hỏi lựa chọn hoặc tình trạng mới; không bắt đọc lại hồ sơ, không bịa dữ kiện hay kết quả xử lý.'
     if family=='known-contact':
         lines={
             'verification':'Bạn có thể liên hệ lại với Minh qua kênh cũ đã biết trước. Bạn muốn tự kiểm tra trước hay dừng cuộc gọi?',
@@ -222,8 +223,8 @@ def opening_variants(document):
                    'Tôi liên hệ về phiếu hỗ trợ {reference}, ghi nhận {support_issue}. Anh/chị đã dùng lại bình thường hay vẫn gặp lỗi?'],
         'refund':['Chào anh/chị, tôi gọi về yêu cầu hoàn tiền {reference} đang chờ xử lý. Anh/chị muốn trao đổi trạng thái yêu cầu chứ?',
                   'Tôi liên hệ về khoản hoàn trên đơn hàng đã trả, mã {reference}. Anh/chị đang chờ cập nhật khoản này đúng không?'],
-        'recruitment':['Chào anh/chị, tôi phụ trách liên hệ hồ sơ ứng tuyển {reference}. Anh/chị tiện trao đổi về lịch phỏng vấn chứ?',
-                       'Tôi gọi về hồ sơ thực tập {reference} anh/chị đã gửi. Anh/chị còn quan tâm để trao đổi lịch phỏng vấn không?'],
+        'recruitment':['Chào anh/chị, tôi liên hệ hồ sơ {reference}. Bên tôi đề xuất phỏng vấn {interview_slot}; anh/chị tiện tham gia không?',
+                       'Tôi gọi về hồ sơ thực tập {reference}. Giờ phỏng vấn bên tôi đề xuất là {interview_slot}; anh/chị muốn giữ giờ này hay đề xuất giờ khác?'],
         'known-contact':['Minh đây, đồng nghiệp của bạn. Mình dùng số này gọi về cuộc hẹn công việc; bạn còn nhớ cuộc hẹn chứ?',
                          'Chào bạn, mình là Minh. Mình gọi từ số này để trao đổi về cuộc hẹn công việc đã có; bạn đang tiện nói chuyện không?'],
     }

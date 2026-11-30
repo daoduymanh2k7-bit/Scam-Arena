@@ -19,18 +19,21 @@ def service_ui_line(family, facts, *, reading=False):
     if reading and family=='delivery':
         return 'Anh/chị xem thông tin đơn trong thư xác nhận nhé. Anh/chị muốn nhận tại điểm hẹn hay đổi thời gian nhận?'
     if reading and family=='support':
-        return 'Anh/chị đang xem thư xác nhận phiếu hỗ trợ. Anh/chị mô tả lỗi đang gặp để tôi ghi nhận nhé?'
+        return f"Phiếu ghi nhận: {facts.get('support_issue','lỗi đã nêu trong hồ sơ')}. Hiện lỗi vẫn còn hay đã dùng lại bình thường?"
     if family=='known-contact':
         return 'Bạn có thể xem ghi chú cuộc hẹn trong Hộp thư hoặc Dịch vụ → Thông báo của mô phỏng. Để xác minh mình là ai, bạn nên liên hệ lại qua kênh cũ đã biết.'
-    if family in {'refund','recruitment'}:
-        section='Đơn hàng' if family=='refund' else 'Thông báo'
-        if reading:
-            return 'Trong thư là dữ kiện đã có trước cuộc gọi, không phải bằng chứng xác minh người gọi. Anh/chị muốn đối chiếu thông tin nào?'
-        return f'Anh/chị mở Dịch vụ rồi chọn {section} trên điện thoại mô phỏng để đối chiếu hồ sơ. Thông tin trong đó có khớp lời người gọi không?'
+    if family=='recruitment':
+        slot=facts.get('interview_slot')
+        return (f'Bên tôi đề xuất phỏng vấn {slot}. Đây chưa phải lịch đã chốt; anh/chị tham gia được hay muốn đề xuất giờ khác?' if slot else 'Hồ sơ đang chờ trao đổi lịch; chưa có giờ phỏng vấn được ghi nhận. Anh/chị muốn hỏi phần nào về hồ sơ?')
+    if family=='refund':
+        return 'Yêu cầu hoàn tiền trên đơn hàng cũ vẫn đang xử lý, chưa có xác nhận tiền đã về. Anh/chị muốn hỏi gì về khoản hoàn?'
     section={'delivery':'Đơn hàng','appointment':'Lịch hẹn','support':'Hỗ trợ'}.get(family,'Trang chủ')
     if family=='support':
         issue=facts.get('support_issue','')
         section='Đơn hàng' if 'Lịch sử đơn hàng' in issue else 'Lịch hẹn' if 'Xem lịch hẹn' in issue else 'Thông báo' if 'Thông báo' in issue else 'Hỗ trợ'
+    if family=='delivery':return f"Đơn hàng dự kiến giao {facts.get('window','theo lịch')} tại {facts.get('place','điểm hẹn đã ghi')}. Anh/chị muốn giữ lịch hay hẹn lại?"
+    if family=='appointment':return f"Lịch bảo trì là {facts.get('window','theo lịch')} tại {facts.get('place','điểm hẹn')}. Anh/chị có thể đối chiếu trong Ứng dụng Dịch vụ → Lịch hẹn; mình giữ lịch này hay đổi giờ?"
+    if family=='support':return f"Phiếu ghi nhận: {facts.get('support_issue','lỗi đã nêu trong hồ sơ')}. Anh/chị có thể đối chiếu trong Dịch vụ → {section}; lỗi hiện vẫn còn không?"
     return f'Anh/chị bấm Ứng dụng trên điện thoại mô phỏng, mở Dịch vụ rồi chọn {section} để kiểm tra nhé. Anh/chị thấy mục này hoạt động bình thường hay báo lỗi?'
 
 
@@ -50,6 +53,11 @@ def screen_feedback(payload, action, caller, player, facts):
 
 def ground_service_line(text, payload, facts):
     from app.arena.turn_handoff import promises_unperformed_work
+    from app.arena.phone_apps import case_context
+    from app.arena.service_facts import unsupported_case_claim
+    context=case_context({'family':payload.get('family'),'payload':payload},facts)
+    context['scenario_family']=payload.get('family')
+    if unsupported_case_claim(text,context):return service_ui_line(payload['family'],facts)
     if payload.get('family') in {'appointment','delivery','support','refund','recruitment','known-contact'} and promises_unperformed_work(text):
         if payload['family']=='delivery':
             return f"Điểm nhận dự kiến là {facts.get('place','điểm hẹn đã ghi trong ứng dụng')}, {facts.get('window','theo khung giờ đã hẹn')}. Anh/chị muốn giữ lịch này hay đề xuất thời gian khác?"

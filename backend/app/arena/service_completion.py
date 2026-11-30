@@ -76,6 +76,9 @@ def service_completion(payload, node_key, requested_action, caller_line, user_te
         if relevant and (when or acknowledgement or re.search(r'\b(?:dung lich|theo lich|xac nhan lich|van tien|giu nguyen lich)\b',text)):
             return Completion('appointment_confirmed','Vâng, tôi ghi nhận lịch hẹn mình vừa thống nhất. Anh/chị có thể đối chiếu trong thư xác nhận. Cảm ơn anh/chị, tôi kết thúc cuộc gọi tại đây.')
     elif family in {'refund','recruitment','known-contact'}:
+        from app.arena.service_facts import clock_times
+        if family=='recruitment' and acknowledgement and clock_times(caller_line):
+            return Completion('interview_availability_recorded','Tôi ghi nhận phản hồi của anh/chị về giờ phỏng vấn vừa đề xuất. Anh/chị có thể đối chiếu đề xuất trong Thông báo hoặc Lịch hẹn. Cảm ơn anh/chị, tôi kết thúc cuộc gọi tại đây.')
         if node_key=='confirmation' and acknowledgement:
             if family=='known-contact':return Completion('arrangement_confirmed','Ừ, mình thống nhất xác nhận lại cuộc hẹn qua kênh cũ nhé. Mình dừng cuộc gọi tại đây.')
             return Completion('arrangement_confirmed','Vâng, tôi ghi nhận nội dung vừa thống nhất. Mình kết thúc cuộc gọi tại đây để anh/chị tự đối chiếu qua kênh đã biết nhé.')

@@ -59,6 +59,8 @@ def validate_line(text, player_text='', context=None):
     if context:
         from app.arena.service_completion import service_line_matches_step
         if not service_line_matches_step(text,context): return None
+        from app.arena.service_facts import unsupported_case_claim
+        if unsupported_case_claim(text,context):return None
         if context.get('scenario_family')=='known-contact' and re.search(r'\b(?:anh\s*/?\s*chị|quý khách|tổng đài|nhân viên hỗ trợ|tôi)\b',text,re.I):return None
         if context.get('phone_ui'):
             from app.arena.phone_ui import unsupported_screen_request
@@ -297,6 +299,8 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
                 'recent_turns':[{'player_text_masked':r['user_text_masked'],'intent':r['intent'],'bot_line':r['bot_reply_text']} for r in history]})
             context.update(memory_context(cur,session_id,before_turn=(history[-1].get('turn_no',0)+1 if history else 1),
                 recent_start=(history[0].get('turn_no',0) if history else 0)))
+            from app.arena.phone_apps import case_context
+            context.update(case_context({'family':payload.get('family'),'payload':payload},context.get('case_facts',{})))
             has_memory=bool(context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'))
             fingerprint=context_cache_key(context)
             params=(scenario_id,target_node,intent,is_reprompt,version)
@@ -402,6 +406,8 @@ def regenerate_line_for_turn(*,session_id,turn_no,old_line_id=None,user_id):
             'instruction':'Đây là lần trả lời lại cùng một câu người chơi. Hãy đưa ra phản ứng khác, tự nhiên và đúng tình huống; không lặp câu cũ.'}
         from app.arena.phone_apps import context as app_context
         context.update(app_context(row.get('world_state')))
+        from app.arena.phone_apps import case_context
+        context.update(case_context({'family':scenario.get('family'),'payload':scenario},row['case_parameters']))
         context.update(memory_context(cur,session_id,before_turn=turn_no,recent_start=(history[0].get('turn_no',0) if history else 0)))
         if old_line_id is not None:
             cur.execute("SELECT line_text FROM dialogue_lines WHERE line_id=%s AND node_id=%s AND source='llm'",(old_line_id,row['target_node_id']))

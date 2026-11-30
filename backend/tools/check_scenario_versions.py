@@ -218,10 +218,19 @@ def run():
                     assert len(mail)==1 and '{' not in mail[0]['body']
                     evidence=check_app(trial.session_id,AppCheck(app_id='services',section=section),owner)
                     assert evidence['checked_context'] and '{' not in evidence['detail']
+                    if family=='recruitment':
+                        calendar=check_app(trial.session_id,AppCheck(app_id='services',section='appointments'),owner)
+                        assert calendar['detail']==evidence['detail'] and 'chưa phải lịch đã chốt' in calendar['detail']
+                        with pool.connection() as c:
+                            facts=c.execute('SELECT case_parameters FROM call_sessions WHERE session_id=%s',(trial.session_id,)).fetchone()['case_parameters']
+                        assert facts['interview_slot'] in calendar['detail'] and facts['interview_slot'] in trial.bot_text
                     if kind=='ordinary':
                         with patch.object(calls,'detect_intent',return_value=SimpleNamespace(intent=Intent.COMPLY,matched_rule='test')), \
                              patch.object(calls,'resolve_bot_line',side_effect=lambda **kw:LineResult(kw['fixed_text'],None,'fixed',0)):
-                            replies=[calls.submit_turn(trial.session_id,'Vâng',2,user) for _ in range(3)]
+                            replies=[]
+                            for _ in range(3):
+                                replies.append(calls.submit_turn(trial.session_id,'Vâng',2,user))
+                                if replies[-1].ended:break
                         assert replies[-1].ended and replies[-1].outcome=='safe'
                     else:
                         with patch.object(calls,'detect_intent',return_value=SimpleNamespace(intent=Intent.REFUSE,matched_rule='test')), \

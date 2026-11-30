@@ -21,6 +21,7 @@ PROMPT=(
     'Chỉ approved khi tất cả tiêu chí đúng và đủ ngữ cảnh. Thiếu thông tin trả uncertain, câu sai trả rejected. '
     'scope=exact nếu phụ thuộc tình tiết, thông báo, bộ nhớ, dữ kiện riêng hoặc chỉ một cách nói; '
     'scope=semantic chỉ khi câu có thể đáp lại các cách nói gần nghĩa cùng ý định, bước và toàn bộ dữ kiện. '
+    'case_screens mô tả nội dung thực có ở từng mục, không chỉ tên mục. caller_known_facts là dữ kiện người gọi phải tự nêu, không bắt người chơi đọc lại. Giờ đề xuất không được nói thành lịch đã chốt. '
     'Không sửa câu, không phát sinh kịch bản mới. reason giải thích ngắn, không chép dữ liệu cá nhân. '
     'Trả duy nhất JSON gồm checklist_version, decision, scope, criteria (đúng các khóa checklist), reason.'
     + checkeval.instruction(checkeval.REPLY)
@@ -31,7 +32,7 @@ def snapshot(context):
     keys={'interaction_mode','scenario_title','scenario_kind','scenario_family','scenario_category','persona','user_context',
           'objective','tactics','requested_action','sample_line','intent','player_text','caller_line','recent_turns',
           'case_facts','available_messages','phone_ui','phone_apps','phone_app_checks','conversation_ending',
-          'conversation_summary','earlier_unsummarized_turns','avoid_lines'}
+          'conversation_summary','earlier_unsummarized_turns','avoid_lines','caller_known_facts','case_screens','player_decisions'}
     def clean(value):
         if isinstance(value,str):return mask(value)
         if isinstance(value,list):return [clean(v) for v in value]
