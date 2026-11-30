@@ -56,6 +56,7 @@ jobs:
           python backend/tools/check_consolidated_state.py
           python backend/tools/check_phone_apps.py
           python backend/tools/check_line_library.py
+          python backend/tools/check_conversation_review.py
       - name: Test call microphone lifecycle
         run: node --test frontend/tests/*.test.cjs
 

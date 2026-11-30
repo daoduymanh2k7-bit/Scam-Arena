@@ -111,6 +111,8 @@ def install(cursor):
     base=json.loads((root/'data/scenarios/bank.json').read_text(encoding='utf-8'))
     reviewed=[json.loads(path.read_text(encoding='utf-8')) for path in sorted((root/'data/scenarios').glob('*.json'))]
     reviewed.extend(documents(base))
+    cursor.execute("SELECT to_regclass('public.conversation_reviews') AS name")
+    has_ai_reviews=bool(cursor.fetchone()['name'])
     for document in reviewed:
         bundle='scenario-bundle-v8-grounded-records'
         cursor.execute('SELECT version_id FROM practice_bundle_versions WHERE scenario_name=%s AND bundle_revision=%s',(document['id'],bundle))
@@ -120,7 +122,11 @@ def install(cursor):
                            FROM scenarios s WHERE s.scenario_name=%s""",(document['id'],))
         existing=cursor.fetchone()
         # Preserve admin-published customizations and all sessions pinned to older versions.
-        version=existing['active_version_id'] if existing and existing['edited'] else publish_document(cursor,document,opening_variants(document))
+        ai_edited=False
+        if existing and has_ai_reviews:
+            cursor.execute("SELECT 1 FROM conversation_reviews WHERE status='published' AND report->>'published_version_id'=%s LIMIT 1",(str(existing['active_version_id']),))
+            ai_edited=bool(cursor.fetchone())
+        version=existing['active_version_id'] if existing and (existing['edited'] or ai_edited) else publish_document(cursor,document,opening_variants(document))
         cursor.execute('INSERT INTO practice_bundle_versions(scenario_name,bundle_revision,version_id) VALUES(%s,%s,%s)',(document['id'],bundle,version))
 
 

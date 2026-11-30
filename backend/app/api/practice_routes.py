@@ -207,3 +207,16 @@ def decide(review_id: int,decision: Literal['approve','reject'],user=Depends(req
         cur.execute("UPDATE scenario_documents SET status=%s,reviewed_by=%s,reviewed_at=now(),published_version_id=%s WHERE document_kind='review' AND document_id=%s",
                     ('approved' if version else 'rejected',user['user_id'],version,review_id))
         return {'status':'approved' if version else 'rejected','version_id':version}
+
+
+@router.get('/admin/conversation-reviews')
+def conversation_reviews(offset:int=0,limit:int=50,user=Depends(require_admin)):
+    from app.arena.conversation_review import clean
+    if offset<0 or not 1<=limit<=100:raise HTTPException(422,'Phân trang không hợp lệ.')
+    with get_connection_pool().connection() as c:
+        total=c.execute('SELECT count(*) AS n FROM conversation_reviews').fetchone()['n']
+        rows=c.execute("""SELECT r.review_id,r.version_id,r.status,r.attempts,r.created_at,r.finished_at,r.report,s.title
+          FROM conversation_reviews r JOIN scenario_versions v ON v.version_id=r.version_id
+          JOIN scenarios s USING(scenario_id) ORDER BY r.review_id DESC LIMIT %s OFFSET %s""",(limit,offset)).fetchall()
+    for row in rows:row['report']=clean(row['report'])
+    return {'total':total,'rows':rows}

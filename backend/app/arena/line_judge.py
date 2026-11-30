@@ -109,11 +109,13 @@ def run_once():
 
 async def worker():
     from app.arena.rasa_checkeval import run_once as review_rasa
-    rasa_turn=False
+    from app.arena.conversation_review import run_once as review_conversation
+    reviewers=[run_once,review_rasa,review_conversation]
+    position=0
     while True:
         await asyncio.sleep(15)
-        job=asyncio.create_task(asyncio.to_thread(review_rasa if rasa_turn else run_once))
-        rasa_turn=not rasa_turn
+        job=asyncio.create_task(asyncio.to_thread(reviewers[position]))
+        position=(position+1)%len(reviewers)
         try:await asyncio.shield(job)
         except asyncio.CancelledError:
             try:await job

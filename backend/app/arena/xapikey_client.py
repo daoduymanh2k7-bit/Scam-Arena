@@ -59,7 +59,7 @@ def _parse(body):
     raise ValueError("invalid_json")
 
 
-def request_json(instructions, context, *, max_tokens=400, timeout=None, validate_result=None, model_timeout=None):
+def request_json(instructions, context, *, max_tokens=400, timeout=None, validate_result=None, model_timeout=None, models_override=None):
     mode = context.get("interaction_mode", "message")
     key, _ = settings(mode)
     if not key:
@@ -76,7 +76,7 @@ def request_json(instructions, context, *, max_tokens=400, timeout=None, validat
     deadline = time.monotonic() + budget
     # Never share circuit state between credentials, modes or gateways; never log credentials.
     identity = (base_url, mode, hashlib.sha256(key.encode()).hexdigest())
-    models = model_order(mode)
+    models = list(dict.fromkeys(models_override))[:8] if models_override is not None else model_order(mode)
     with _lock:
         now = time.monotonic()
         models = [m for m in models if _cooldowns.get((*identity, m), 0) <= now]

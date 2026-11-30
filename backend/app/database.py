@@ -108,6 +108,8 @@ def initialize_database() -> None:
         install_data_review(cursor)
         from app.arena.compact_schema import install as compact_schema
         compact_schema(cursor)
+        from app.arena.conversation_review import install as install_conversation_review
+        install_conversation_review(cursor)
         connection.commit()
 
     clear_intent_rule_cache()

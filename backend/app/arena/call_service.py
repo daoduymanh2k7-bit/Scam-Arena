@@ -496,14 +496,15 @@ def submit_turn(session_id: UUID, user_text: str, elapsed_seconds: float | None,
             line_result = LineResult(bot_text, None, "fixed", 0)
         logger.info("session_id=%s node=%s intent=%s line_source=%s line_latency_ms=%s", session_id, target_node_id, intent, line_result.source, line_result.latency_ms)
 
+        from psycopg.types.json import Jsonb
         total_score = max(0, min(100, session["total_score"] + score_delta))
         cursor.execute(
             """
             INSERT INTO call_turns
                 (session_id, turn_no, node_id, target_node_id, is_reprompt, user_text_masked, intent, intent_method,
                  score_delta, feedback, critical, elapsed_seconds, bot_reply_text,
-                 line_id, line_source, line_latency_ms)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                 line_id, line_source, line_latency_ms, review_trace)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING turn_id
             """,
             (
@@ -511,6 +512,7 @@ def submit_turn(session_id: UUID, user_text: str, elapsed_seconds: float | None,
                 intent, intent_method, score_delta,
                 feedback, critical, elapsed_seconds, bot_text, line_result.line_id,
                 line_result.source, line_result.latency_ms,
+                Jsonb({"caller_line":caller_line,"case_facts":session["case_parameters"],"phone_app_checks":(session.get("world_state") or {}).get("phone_app_checks",{}),"available_messages":available_messages}),
             ),
         )
         turn_id = cursor.fetchone()["turn_id"]
@@ -623,7 +625,7 @@ def regenerate_turn_line(session_id: UUID, turn_no: int, old_line_id: int | None
             raise ValueError("Câu trả lời đã được tạo lại. Hãy dùng câu mới nhất.")
         if turn['line_id'] is not None and turn['line_source'] != 'fixed':
             _adjust_line_preference(cursor,turn['line_id'],-1)
-        cursor.execute("""UPDATE call_turns SET bot_reply_text=%s,line_id=%s,line_source=%s,line_latency_ms=%s
+        cursor.execute("""UPDATE call_turns SET bot_reply_text=%s,line_id=%s,line_source=%s,line_latency_ms=%s,review_trace=NULL
                        WHERE session_id=%s AND turn_no=%s""",
                        (result.text,result.line_id,result.source,result.latency_ms,session_id,turn_no))
         invalidate_memory(cursor, session_id)
