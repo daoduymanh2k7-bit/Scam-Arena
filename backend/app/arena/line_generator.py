@@ -102,6 +102,11 @@ def build_prompt_payload(context):
 
 def _request_line(context, model, timeout):
     context.pop('_generated_model',None)
+    if xapikey_settings(context.get('interaction_mode', 'message'))[0]:
+        try:
+            return _request_xapikey(context, timeout)
+        except Exception as exc:
+            log.warning('X-APIKEY request failed (%s); trying Gemini and fallback providers', type(exc).__name__)
     key=os.getenv('GEMINI_API_KEY','').strip()
     if not key:
         if _fallback_configured(context):
