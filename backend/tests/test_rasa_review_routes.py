@@ -78,3 +78,28 @@ def test_compact_queue_exposes_real_timestamps_and_newest_first(tmp_path,monkeyp
         assert 'never expose' not in result.text
         missing=client.get('/api/arena/admin/rasa-review?status=all&offset=2').json()['samples'][0]
         assert missing['created_at'] is None and missing['reviewed_at'] is None
+
+
+
+def test_username_lookup_is_admin_only_and_limited_to_visible_speakers(tmp_path,monkeypatch):
+    from unittest.mock import Mock
+    from app.api import rasa_review_routes as routes
+    monkeypatch.setenv('RASA_REVIEW_DIR',str(tmp_path))
+    review={'speakers':{'a':'train','b':'holdout'},'rows':[
+        {'sample':str(i),'speaker':speaker,'style':'message','text':'Tôi từ chối.','intent':'refuse'}
+        for i,speaker in enumerate(['a','b'])]}
+    write_json(tmp_path/'review.json',review)
+    lookup=Mock(return_value={'a':'test-user'})
+    monkeypatch.setattr(routes,'speaker_names',lookup)
+    app=FastAPI();app.include_router(router)
+    with TestClient(app) as client:
+        assert client.get('/api/arena/admin/rasa-review?status=all').status_code==401
+        app.dependency_overrides[get_current_user]=lambda:{'role':'user'}
+        assert client.get('/api/arena/admin/rasa-review?status=all').status_code==403
+        lookup.assert_not_called()
+        app.dependency_overrides[get_current_user]=lambda:{'role':'admin'}
+        data=client.get('/api/arena/admin/rasa-review?status=all&limit=1').json()
+        lookup.assert_called_once_with(tmp_path,{'a'})
+        assert data['speakers'][0]['username']=='test-user'
+        assert data['speakers'][1]['username'] is None
+        assert read_json(tmp_path/'review.json',{})==review

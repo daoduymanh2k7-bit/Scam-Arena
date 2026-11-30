@@ -12,7 +12,8 @@ from pydantic import BaseModel
 
 from app.arena.intent_detector import Intent
 from app.auth import require_admin
-from rasa.evaluation.dataset_workflow import WorkspaceBusy, allowed_text, collect, read_json, workspace_lock, write_json
+from rasa.evaluation.dataset_workflow import WorkspaceBusy, allowed_text, collect, read_json, workspace_lock, write_json, fingerprint
+from app.database import get_connection_pool
 
 
 router = APIRouter(
@@ -60,6 +61,22 @@ def timestamp(value):
     except ValueError:return None
 
 
+def speaker_names(workspace, speakers):
+    """Resolve only the visible admin page; keep names out of training artifacts."""
+    key = workspace / 'pseudonym.key'
+    if not speakers or not key.exists():return {}
+    salt=key.read_bytes()
+    result={}
+    with get_connection_pool().connection() as connection:
+        with connection.cursor(name='rasa_admin_names') as cursor:
+            cursor.execute('SELECT user_id,username FROM app_users')
+            for user in cursor:
+                speaker=fingerprint(salt,'speaker',user['user_id'])
+                if speaker in speakers:result[speaker]=user['username']
+                if len(result)==len(speakers):break
+    return result
+
+
 @router.get("")
 def review_queue(
     response: Response,
@@ -87,13 +104,15 @@ def review_queue(
     matching = rows if status == "all" else [
         row for row in rows if (row["intent"] is None) == (status == "pending")
     ]
+    page=matching[offset:offset + limit]
+    names=speaker_names(workspace,{row['speaker'] for row in page})
     return {
         "pending": pending,
         "reviewed": len(rows) - pending,
         "total": len(matching),
-        "samples": matching[offset:offset + limit],
+        "samples": page,
         "speakers": [
-            {"speaker": speaker, "split": split, "locked": speaker in locked, "count": counts[speaker]}
+            {"speaker": speaker, "username": names.get(speaker), "split": split, "locked": speaker in locked, "count": counts[speaker]}
             for speaker, split in review["speakers"].items() if counts[speaker]
         ],
     }

@@ -148,6 +148,10 @@ def run():
             assert sample['intent']=='refuse' and sample['context']['caller_line']
             assert sample['checkeval']['trace']['passed']==len(checkeval.INTENT)
             assert manager['user_id'] not in str(queue)
+            from app.api.rasa_review_routes import speaker_names
+            names=speaker_names(Path(folder),{sample['speaker']})
+            assert names=={sample['speaker']:'line-review-manager'}
+            assert 'line-review-manager' not in str(read_json(Path(folder)/'review.json',{}))
             assert sample['speaker'] in queue['speakers'] and queue['speakers'][sample['speaker']] in {'train','holdout'}
         print('PASS: database collection with original caller context, automatic Rasa CheckEval label, pseudonymization and speaker split')
         print('PASS: message-mode judge, automatic decision/audit, exact contextual scope, bounded uncertainty/API retry, concurrent feedback and interrupted-job recovery')

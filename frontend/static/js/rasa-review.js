@@ -44,7 +44,7 @@
   function time(value) {const d=value?new Date(value):null;return d&&!Number.isNaN(d.getTime())?timeFormat.format(d):'—';}
   function render(data) {
     $("count").textContent = `${data.pending} chờ AI đánh giá · ${data.reviewed} đã xử lý`;
-    const accounts=new Map(data.speakers.map((s,i)=>[s.speaker,{...s,name:`Tài khoản ${i+1}`} ]));
+    const accounts=new Map(data.speakers.map((s,i)=>[s.speaker,{...s,name:s.username||`Tài khoản ${i+1}`} ]));
     const body=$("samples");body.replaceChildren();
     for(const sample of data.samples) {
       const audit=sample.checkeval||{};
