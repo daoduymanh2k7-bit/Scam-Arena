@@ -3,6 +3,14 @@ from pathlib import Path
 import pytest
 from app.arena import conversation_review_rules as r
 from app.arena.conversation_review import calibration_valid,critic_models
+from app.arena.conversation_review import failure_code
+
+
+def test_error_codes_preserve_cause_without_exposing_provider_details():
+    assert failure_code(RuntimeError('X-APIKEY: no usable model (timeout_or_network)'))=='timeout_or_network'
+    assert failure_code(RuntimeError('X-APIKEY HTTP 429'))=='http_429'
+    assert failure_code(RuntimeError('critic_uncertain'))=='critic_uncertain'
+    assert failure_code(RuntimeError('provider included secret data'))=='RuntimeError'
 
 DOC=json.loads((Path(__file__).resolve().parents[2]/'data/scenarios/bank.json').read_text(encoding='utf-8'))
 TRACE=[{'turn':1,'player':'Tôi muốn hỏi lại.','caller':'Tôi gọi để kiểm tra giao dịch.'}]

@@ -222,7 +222,7 @@ def conversation_reviews(offset:int=0,limit:int=50,status:str='',q:str='',user=D
         total=c.execute('SELECT count(*) AS n '+joins+where,params).fetchone()['n']
         rows=c.execute('''SELECT r.review_id,r.parent_review_id,r.version_id,r.status,r.attempts,r.created_at,r.finished_at,
           r.report->>'editor_model' AS editor_model,r.report->>'critic_model' AS critic_model,
-          r.report->>'phase' AS phase,r.report->'critic'->>'decision' AS critic_decision,
+          r.report->>'phase' AS phase,r.report->>'failure_kind' AS failure_kind,r.report->'critic'->>'decision' AS critic_decision,
           r.report->>'published_version_id' AS published_version_id,s.title '''+joins+where+
           ' ORDER BY r.review_id DESC LIMIT %s OFFSET %s',(*params,limit,offset)).fetchall()
     return {'total':total,'rows':rows}
@@ -237,6 +237,10 @@ def conversation_review_detail(c,review_id):
       JOIN call_sessions cs ON cs.session_id=r.session_id WHERE r.review_id=%s''',(review_id,)).fetchone()
     if not row:raise HTTPException(404,'Không tìm thấy báo cáo cải tiến.')
     row['report']=clean(row['report'])
+    if row['report'].get('reason')=='retry_limit':
+        row['report']['termination_reason']='retry_limit'
+        previous=next((a.get('reason') for a in reversed(row['report'].get('attempt_history',[])) if a.get('reason') and a['reason']!='retry_limit'),None)
+        if previous:row['report']['reason']=previous
     row['trace']=row['report'].pop('trace',None) or transcript(c,row['session_id'])
     row['can_request_revision']=row['status']!='pending' and bool(row['trace']) and all(t.get('context') for t in row['trace']) and row['scenario_status']=='published'
     row['related']=c.execute('''SELECT r.review_id,r.parent_review_id,r.status,r.created_at FROM conversation_reviews r

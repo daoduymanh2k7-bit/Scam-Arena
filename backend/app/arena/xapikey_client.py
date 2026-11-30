@@ -62,7 +62,7 @@ def _parse(body):
     raise ValueError("invalid_json")
 
 
-def request_json(instructions, context, *, max_tokens=400, timeout=None, validate_result=None, model_timeout=None, models_override=None):
+def request_json(instructions, context, *, max_tokens=400, timeout=None, validate_result=None, model_timeout=None, models_override=None, budget_override=None):
     mode = context.get("interaction_mode", "message")
     key, _ = settings(mode)
     if not key:
@@ -71,6 +71,8 @@ def request_json(instructions, context, *, max_tokens=400, timeout=None, validat
     if not base_url.startswith("https://"):
         raise ValueError("X-APIKEY requires an HTTPS endpoint")
     budget = max(.1, float(os.getenv("XAPIKEY_TIMEOUT_SECONDS", "15")))
+    if budget_override is not None:
+        budget=min(60,max(.1,float(budget_override)))
     if timeout is not None:
         budget = min(budget, max(.1, timeout))
     per_model = max(.1, float(os.getenv("XAPIKEY_MODEL_TIMEOUT_SECONDS", "6")))

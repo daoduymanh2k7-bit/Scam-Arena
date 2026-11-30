@@ -8,9 +8,10 @@
   const decisions={approved:'Chấp nhận',rejected:'Từ chối',uncertain:'Chưa đủ căn cứ'};
   const reasons={missing_historical_trace_or_size_limit:'Thiếu dấu vết gốc hoặc hội thoại vượt giới hạn xử lý.',retry_limit:'Đã hết số lần thử.',TimeoutError:'Dịch vụ AI hết thời gian chờ.',ValueError:'Phản hồi AI không đạt kiểm tra cấu trúc.',RuntimeError:'Dịch vụ AI chưa sẵn sàng.',invalid_proposal:'Đề xuất không đúng cấu trúc.',unsupported_evidence:'Trích dẫn không khớp hội thoại.',invalid_stage:'Bước sửa không hợp lệ.',invalid_content:'Nội dung sửa không đạt kiểm tra.',facts_or_handoff:'Bản sửa sai dữ kiện hoặc bỏ lửng công việc.',persona:'Cách xưng hô không phù hợp.',changed_action:'Thao tác trong lời thoại không khớp bước.'};
   let offset=0,busy=false,selected=null,detailSequence=0;const limit=50;
+  Object.assign(reasons,{timeout_or_network:'Gọi model quá thời gian chờ hoặc lỗi mạng.',timeout:'Hết ngân sách chờ phản hồi.',temporarily_unavailable:'Các model đang tạm nghỉ sau lỗi dịch vụ.',upstream_error:'Gateway/model gặp lỗi dịch vụ.',content_rejected:'Phản hồi AI không vượt kiểm tra định dạng hoặc nội dung.',empty_response:'Model trả phản hồi rỗng.',invalid_json:'Model trả JSON không hợp lệ.',invalid_response:'Gateway trả cấu trúc không hợp lệ.',model_unavailable:'Model chưa khả dụng.',critic_uncertain:'AI phản biện chưa đủ căn cứ để kết luận.',independent_critic_unavailable:'Chưa có model phản biện khác model biên tập.',interrupted_attempt:'Lượt xử lý bị gián đoạn trước khi lưu kết quả.',http_401:'Key AI không được chấp nhận.',http_402:'Dịch vụ báo hết số dư/hạn mức.',http_403:'Key không có quyền gọi model.',http_429:'Dịch vụ giới hạn tần suất gọi.'});
   async function api(path,body){const res=await fetch('/api/practice/admin/conversation-reviews'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
     const data=await res.json();if(!res.ok)throw Error(typeof data.detail==='string'?data.detail:'Không xử lý được yêu cầu.');return data;}
-  function badge(status){return el('span',names[status]||status,'review-badge review-'+status);}
+  function badge(status,kind){return el('span',status==='rejected'&&kind==='technical'?'Lỗi xử lý AI':names[status]||status,'review-badge review-'+status);}
   function button(label,action){const b=el('button',label);b.type='button';b.onclick=action;return b;}
   function note(parent,label,value){parent.append(el('p',`${label}: ${value??'—'}`));}
   function empty(parent,message){parent.append(el('p',message,'hint'));}
@@ -20,7 +21,7 @@
     for(const r of data.rows){const tr=el('tr');if(r.review_id===selected)tr.className='selected';const first=el('td');
       first.append(button(`#${r.review_id} · ${r.title}`,()=>detail(r.review_id)));
       if(r.parent_review_id)first.append(el('small',`Sửa lại từ #${r.parent_review_id}`));tr.append(first);
-      const state=el('td');state.append(badge(r.status));tr.append(state,el('td',r.editor_model||'—'),el('td',r.critic_model||'—'),el('td',date(r.created_at)));list.append(tr);
+      const state=el('td');state.append(badge(r.status,r.failure_kind));tr.append(state,el('td',r.editor_model||'—'),el('td',r.critic_model||'—'),el('td',date(r.created_at)));list.append(tr);
     }
     if(!data.rows.length){const row=el('tr'),cell=el('td','Chưa có báo cáo phù hợp. Chọn “Tất cả báo cáo” để xem cả các bản chưa được phát hành.');cell.colSpan=5;row.append(cell);list.append(row);}
     $('conversation-review-count').textContent=`${data.total?offset+1:0}–${offset+data.rows.length} / ${data.total} báo cáo · Bấm tên kịch bản để xem chi tiết.`;
@@ -34,6 +35,8 @@
       const grid=el('div',undefined,'review-diff');for(const [label,value] of [['Trước',change.before],['Sau',change.after]]){const col=el('div');col.append(el('strong',label),el('p',text(value)));grid.append(col);}card.append(grid);parent.append(card);}
     if(!report.tested_changes?.length)empty(parent,'Chưa có thay đổi đã vượt qua kiểm tra kỹ thuật.');
     note(parent,'Kết luận',report.critic?.reason||reasons[report.reason]||report.reason||'Chưa có kết luận.');
+    if(report.termination_reason==='retry_limit')empty(parent,'Đã dừng sau 3 lượt xử lý. Nguyên nhân cuối được giữ ở trên; bạn vẫn có thể gửi yêu cầu sửa lại bên dưới.');
+    if(report.error_phase)note(parent,'Bước gặp lỗi',({editing:'AI biên tập',validating:'Kiểm tra kỹ thuật',critic:'AI phản biện'})[report.error_phase]||report.error_phase);
     note(parent,'Phiên bản',`Hội thoại gốc #${row.source_version_id} · Bản được đánh giá #${row.version_id} · Phát hành ${report.published_version_id?'#'+report.published_version_id:'—'} · Hiện hành #${row.active_version_id}`);
   }
   function transcriptView(row,parent){empty(parent,'Hội thoại được ghi trong cuộc gọi gốc, chưa thay bằng bản sửa. Thông tin nhạy cảm đã được che; lời chào giao diện không có trong log sẽ không được tự bổ sung.');
@@ -57,7 +60,7 @@
     const links=el('div',undefined,'actions');for(const related of row.related||[])links.append(button(`#${related.review_id} · ${names[related.status]||related.status}`,()=>detail(related.review_id)));parent.append(el('h3','Các lần đánh giá của hội thoại này'),links);
   }
   async function detail(id,{scroll=true}={}){const seq=++detailSequence,root=$('conversation-review-detail');root.hidden=false;root.replaceChildren(el('p','Đang tải chi tiết…'));selected=id;
-    try{const row=await api('/'+id);if(seq!==detailSequence)return;root.replaceChildren();const heading=el('div',undefined,'section-title');heading.append(el('h2',`#${row.review_id} · ${row.title}`),button('Đóng chi tiết',()=>{++detailSequence;selected=null;root.hidden=true;}));root.append(heading,badge(row.status));
+    try{const row=await api('/'+id);if(seq!==detailSequence)return;root.replaceChildren();const heading=el('div',undefined,'section-title');heading.append(el('h2',`#${row.review_id} · ${row.title}`),button('Đóng chi tiết',()=>{++detailSequence;selected=null;root.hidden=true;}));root.append(heading,badge(row.status,row.report?.failure_kind));
       const nav=el('nav',undefined,'review-detail-tabs'),body=el('div',undefined,'review-detail-body');nav.setAttribute('aria-label','Chi tiết báo cáo AI');
       for(const [label,render] of [['Đã sửa gì',changesView],['Hội thoại gốc',transcriptView],['AI phản biện',criticView],['Lịch sử',historyView]]){const b=button(label,()=>{body.replaceChildren();render(row,body);for(const x of nav.children)x.setAttribute('aria-pressed',String(x===b));});b.setAttribute('aria-pressed','false');nav.append(b);}root.append(nav,body);nav.firstElementChild.click();
       const form=el('form',undefined,'review-revision'),label=el('label','Điều gì chưa phù hợp?'),input=el('textarea');input.required=true;input.minLength=5;input.maxLength=2000;input.placeholder='Ví dụ: Người gọi đã biết giờ hẹn, hãy tự nêu thời gian thay vì hỏi lại người chơi.';label.append(input);

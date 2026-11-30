@@ -75,6 +75,17 @@ def progress(row,report,phase):
                   (Jsonb(report),row['review_id'],row['attempts']))
 
 
+def failure_code(exc):
+    text=str(exc)
+    allowed={'invalid_proposal','unsupported_evidence','invalid_stage','invalid_content','facts_or_handoff','persona','changed_action',
+             'critic_uncertain','independent_critic_unavailable','invalid_independent_verdict'}
+    if text in allowed:return text
+    for code in ('timeout_or_network','temporarily_unavailable','upstream_error','content_rejected','empty_response','invalid_json','invalid_response','model_unavailable','timeout'):
+        if text==f'X-APIKEY: no usable model ({code})':return code
+    if text in {'X-APIKEY HTTP '+str(n) for n in (400,401,402,403,404,408,429,500,502,503,504)}:return text.replace('X-APIKEY HTTP ','http_')
+    return type(exc).__name__
+
+
 def run_once():
     if os.getenv('CONVERSATION_REVIEW_ENABLED','true').lower() not in {'1','true'} or not settings('message')[0]:return False
     with get_connection_pool().connection() as c:
@@ -87,14 +98,19 @@ def run_once():
           AND NOT EXISTS(SELECT 1 FROM conversation_reviews r WHERE r.session_id=cs.session_id)
           AND NOT EXISTS(SELECT 1 FROM conversation_reviews r JOIN scenario_versions rv ON rv.version_id=r.version_id WHERE rv.scenario_id=cs.scenario_id AND r.status<>'incomplete' AND r.created_at>now()-interval '1 day')
           ORDER BY (NOT EXISTS(SELECT 1 FROM call_turns t WHERE t.session_id=cs.session_id AND t.review_trace IS NULL)) DESC,cs.ended_at DESC LIMIT 1 ON CONFLICT DO NOTHING''')
-        c.execute("UPDATE conversation_reviews SET status='rejected',finished_at=now(),report=report||'{\"reason\":\"retry_limit\"}'::jsonb WHERE status='pending' AND attempts>=3 AND (lease_until IS NULL OR lease_until<now())")
+        c.execute("""UPDATE conversation_reviews SET status='rejected',finished_at=now(),
+          report=report||jsonb_build_object('termination_reason','retry_limit','reason',COALESCE(report->>'reason','interrupted_attempt'))
+          WHERE status='pending' AND attempts>=3 AND (lease_until IS NULL OR lease_until<now())""")
         row=c.execute('''WITH job AS (SELECT review_id FROM conversation_reviews WHERE status='pending' AND attempts<3
           AND next_attempt_at<=now() AND (lease_until IS NULL OR lease_until<now()) ORDER BY review_id FOR UPDATE SKIP LOCKED LIMIT 1)
           UPDATE conversation_reviews r SET attempts=attempts+1,lease_until=now()+interval '120 seconds'
           FROM job WHERE r.review_id=job.review_id RETURNING r.*''').fetchone()
         if row:
             questions=row['report'].get('rubric') or rubric(c)
-            report={k:row['report'][k] for k in ('trace','source_version_id','previous_review','attempt_history') if k in row['report']}
+            keys=['trace','source_version_id','previous_review','attempt_history']
+            if row['report'].get('error_phase')=='critic':
+                keys+=['proposal','editor_model','editor_finished_at','editor_ms']
+            report={k:row['report'][k] for k in keys if k in row['report']}
             report.update(rubric=questions,rubric_version=hashlib.sha256(json.dumps(questions,sort_keys=True).encode()).hexdigest()[:16],
                           admin_feedback=row['feedback'],started_at=stamp(),phase='editing')
             session=c.execute('''SELECT v.definition,v.scenario_id,cs.scenario_version_id AS source_version_id,
@@ -105,7 +121,7 @@ def run_once():
             report.update(trace=turns,source_version_id=session['source_version_id'])
             c.execute('UPDATE conversation_reviews SET report=%s WHERE review_id=%s',(Jsonb(report),row['review_id']))
     if not row:return calibrate_once()
-    status='rejected';new_document=None
+    status='rejected';new_document=None;phase='editing'
     try:
         trace=clean(turns);document=session['definition'].get('document')
         if not document or not trace or any(not t['context'] for t in trace) or len(json.dumps(trace))>96000:
@@ -116,20 +132,28 @@ def run_once():
                   'admin_feedback':row['feedback'],'previous_review':report.get('previous_review')}
             # Feedback is input evidence, never permission to bypass the independent critic or core criteria.
             started=time.monotonic()
-            proposal,editor=request_json(EDITOR,data,max_tokens=2000,timeout=30,model_timeout=20,validate_result=rules.editor_valid)
-            report.update(proposal=proposal,editor_model=editor,editor_finished_at=stamp(),editor_ms=round((time.monotonic()-started)*1000))
+            if report.get('editor_model') and rules.editor_valid(report.get('proposal')):
+                proposal,editor=report['proposal'],report['editor_model']
+                report['editor_reused']=True
+            else:
+                proposal,editor=request_json(EDITOR,data,max_tokens=2000,timeout=45,model_timeout=20,budget_override=45,validate_result=rules.editor_valid)
+                report.update(editor_finished_at=stamp(),editor_ms=round((time.monotonic()-started)*1000))
+            report.update(proposal=proposal,editor_model=editor)
+            phase='validating'
             progress(row,report,'validating')
             new_document=rules.candidate(document,proposal,trace)
             original_stages={stage['id']:stage for stage in document['stages']}
             report['tested_changes']=[{'stage':change['stage'],'field':change['field'],'before':original_stages[change['stage']][change['field']],'after':change['value']} for change in proposal['changes']]
             report['deterministic_cases']=12
             report.update(questions=proposal['questions'][:1],calibration_status='candidate' if proposal['questions'] else 'none')
+            phase='critic'
             alternatives=critic_models(editor)
             if not alternatives:raise RuntimeError('independent_critic_unavailable')
             report['critic_started_at']=stamp()
+            phase='critic'
             progress(row,report,'critic')
             started=time.monotonic()
-            verdict,critic=request_json(CRITIC,{**data,'proposal':proposal,'candidate':model_document(new_document),'rubric':questions},max_tokens=1000,timeout=30,model_timeout=20,models_override=alternatives,validate_result=lambda v:rules.critic_valid(v,questions))
+            verdict,critic=request_json(CRITIC,{**data,'proposal':proposal,'candidate':model_document(new_document),'rubric':questions},max_tokens=1000,timeout=45,model_timeout=20,budget_override=45,models_override=alternatives,validate_result=lambda v:rules.critic_valid(v,questions))
             if critic==editor or not rules.critic_valid(verdict,questions):raise ValueError('invalid_independent_verdict')
             report.update(critic=verdict,critic_model=critic,critic_finished_at=stamp(),critic_ms=round((time.monotonic()-started)*1000))
             if verdict['decision']=='approved':
@@ -137,9 +161,9 @@ def run_once():
                 report.update(questions=proposal['questions'][:1],calibration_status='candidate' if proposal['questions'] else 'none')
             elif verdict['decision']=='uncertain':raise RuntimeError('critic_uncertain')
     except Exception as exc:
-        allowed={'invalid_proposal','unsupported_evidence','invalid_stage','invalid_content','facts_or_handoff','persona','changed_action'}
-        report['reason']=str(exc) if isinstance(exc,ValueError) and str(exc) in allowed else type(exc).__name__
+        report.update(reason=failure_code(exc),error_phase=phase,failure_kind='technical' if isinstance(exc,(RuntimeError,TimeoutError,OSError)) and str(exc)!='critic_uncertain' else 'validation')
         if row['attempts']<3:status='pending'
+        else:report['termination_reason']='retry_limit'
     with get_connection_pool().connection() as c:
         current=c.execute('SELECT status,attempts FROM conversation_reviews WHERE review_id=%s FOR UPDATE',(row['review_id'],)).fetchone()
         if current['status']!='pending' or current['attempts']!=row['attempts']:return True
@@ -190,7 +214,7 @@ def calibrate_once():
 
 def critic_models(editor):
     preferred=os.getenv('CONVERSATION_REVIEW_CRITIC_MODEL','').strip()
-    return [m for m in dict.fromkeys(([preferred] if preferred else [])+model_order('call')+model_order('message')) if m!=editor]
+    return [m for m in dict.fromkeys(([preferred] if preferred else [])+model_order('message')+model_order('call')) if m!=editor]
 
 
 

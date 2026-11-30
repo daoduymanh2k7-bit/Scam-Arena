@@ -163,6 +163,17 @@ def test_timeout_budget_is_not_multiplied_by_model_count(monkeypatch):
     assert timeouts == [6,1]
 
 
+def test_background_budget_is_explicit_bounded_and_does_not_change_foreground(monkeypatch):
+    setup_chain(monkeypatch)
+    clock=[100.];timeouts=[]
+    monkeypatch.setattr(xapikey_client.time,'monotonic',lambda:clock[0])
+    def send(req,timeout):
+        timeouts.append(timeout);clock[0]+=timeout;raise TimeoutError()
+    with patch.object(xapikey_client,'urlopen',side_effect=send):
+        with pytest.raises(RuntimeError):xapikey_client.request_json('test',{'interaction_mode':'call'},timeout=45,model_timeout=20,budget_override=45)
+    assert timeouts==[20,20,5]
+
+
 def test_model_cooldowns_do_not_cross_keys_or_modes(monkeypatch):
     setup_chain(monkeypatch)
     monkeypatch.setenv("XAPIKEY_MESSAGE_API_KEY","message-secret")

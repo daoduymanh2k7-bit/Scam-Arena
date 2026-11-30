@@ -163,7 +163,31 @@ def run():
             assert reviewed['status']=='published',reviewed['report'].get('reason')
             assert reviewed['report']['trace'][0]['caller']==value
             assert len(reviewed['report']['trace'][0]['replaced_replies'])==2
-        print('PASS: two-model workflow, revision chains, regeneration preserves context/history, latest reply preference without bypassing review, regenerated conversation remains reviewable')
+        resumed=session('practice-delivery-impostor-2')
+        def critic_timeout(prompt,data,**kwargs):
+            assert kwargs['budget_override']==45
+            if prompt==bot.EDITOR:return edit(data),'editor-model'
+            raise RuntimeError('X-APIKEY: no usable model (timeout_or_network)')
+        with patch.object(bot,'settings',return_value=('fixture','editor-model')),patch.object(bot,'critic_models',return_value=['critic-model']),patch.object(bot,'request_json',side_effect=critic_timeout):assert bot.run_once()
+        with pool.connection() as c:
+            retry=c.execute('SELECT * FROM conversation_reviews WHERE session_id=%s',(resumed.session_id,)).fetchone()
+            assert retry['status']=='pending' and retry['report']['reason']=='timeout_or_network'
+            assert retry['report']['error_phase']=='critic'
+            c.execute('UPDATE conversation_reviews SET next_attempt_at=now() WHERE review_id=%s',(retry['review_id'],))
+        def resume_critic(prompt,data,**kwargs):
+            assert prompt==bot.CRITIC,'Editor must not run again after a critic timeout'
+            return {'decision':'approved','criteria':{k:True for k in data['rubric']},'reason':'Đạt sau khi dịch vụ phục hồi.'},'critic-model'
+        with patch.object(bot,'settings',return_value=('fixture','editor-model')),patch.object(bot,'critic_models',return_value=['critic-model']),patch.object(bot,'request_json',side_effect=resume_critic):assert bot.run_once()
+        with pool.connection() as c:
+            saved=c.execute('SELECT * FROM conversation_reviews WHERE session_id=%s',(resumed.session_id,)).fetchone()
+            assert saved['status']=='published' and saved['report']['editor_reused']
+            assert len(saved['report']['attempt_history'])==2
+            c.execute("UPDATE conversation_reviews SET status='pending',attempts=3,lease_until=NULL,report=report||'{\"reason\":\"timeout_or_network\"}'::jsonb WHERE review_id=%s",(retry['review_id'],))
+        with patch.object(bot,'settings',return_value=('fixture','editor-model')),patch.object(bot,'request_json',side_effect=TimeoutError('fixture')):bot.run_once()
+        with pool.connection() as c:
+            stopped=c.execute('SELECT report FROM conversation_reviews WHERE review_id=%s',(retry['review_id'],)).fetchone()['report']
+            assert stopped['reason']=='timeout_or_network' and stopped['termination_reason']=='retry_limit'
+        print('PASS: two-model workflow, revision chains, regeneration history/preference, critic-only recovery, explicit background budget and preserved failure cause after retry exhaustion')
     finally:
         database.close_database();database.DATABASE_URL=original
         admin.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(name)));admin.close()
