@@ -68,7 +68,9 @@ async def collect():
     async def bounded(fn,*args):
         try:return await asyncio.wait_for(asyncio.to_thread(fn,*args),timeout=35)
         except Exception:return {'state':'unavailable','message':'Kiểm tra quá thời gian chờ.'}
-    call,message,stt=await asyncio.gather(bounded(probe_llm,'call'),bounded(probe_llm,'message'),bounded(probe_stt))
+    async def probe_llms():
+        return await bounded(probe_llm,'call'),await bounded(probe_llm,'message')
+    (call,message),stt=await asyncio.gather(probe_llms(),bounded(probe_stt))
     return {'checked_at':datetime.now(timezone.utc).isoformat(),'services':{'call':call,'message':message,'stt':stt}}
 
 

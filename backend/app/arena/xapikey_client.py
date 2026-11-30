@@ -23,7 +23,10 @@ def settings(mode="message"):
         raise ValueError("Unsupported interaction mode")
     prefix = f"XAPIKEY_{mode.upper()}"
     key = os.getenv(f"{prefix}_API_KEY", "").strip()
-    return key, "gpt-6.1-sol"
+    model = os.getenv(f"{prefix}_MODEL", "gpt-6.1-sol").strip() or "gpt-6.1-sol"
+    if "astra" in model.lower():
+        model = "gpt-6.1-sol"
+    return key, model
 
 
 def model_order(mode="message"):
