@@ -1,13 +1,14 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quản trị kịch bản · Scam Arena</title><link rel="stylesheet" href="/css/practice-admin.css?v=1">  <link rel="stylesheet" href="/css/light-theme.css?v=1">
   <link rel="stylesheet" href="/css/motion.css?v=1">
+  <link rel="stylesheet" href="/css/conversation-reviews.css?v=1">
 </head>
 <body class="practice-editor"><main>
 <a id="standalone-back" href="/">← Quay lại Scam Arena</a>
 <header><p class="eyebrow">QUẢN TRỊ CUỘC GỌI</p><h1>Xây dựng tình huống luyện tập</h1><p>Soạn nội dung, thử các nhánh và duyệt trước khi đưa vào sử dụng.</p></header>
 <p id="status" class="status" role="status">Đang kiểm tra quyền quản trị…</p>
 <div id="content" hidden>
-<nav class="tabs" aria-label="Các mục quản trị"><button data-tab="editor" aria-pressed="true">Soạn kịch bản</button><button data-tab="drafts" aria-pressed="false">Bản nháp của tôi</button><button data-tab="reviews" aria-pressed="false">Chờ duyệt</button><button data-tab="stats" aria-pressed="false">Thống kê</button></nav>
+<nav class="tabs" aria-label="Các mục quản trị"><button data-tab="editor" aria-pressed="true">Soạn kịch bản</button><button data-tab="conversation-review-panel" aria-pressed="false">AI sửa kịch bản</button><button data-tab="drafts" aria-pressed="false">Bản nháp của tôi</button><button data-tab="reviews" aria-pressed="false">Chờ duyệt</button><button data-tab="stats" aria-pressed="false">Thống kê</button></nav>
 <div id="editor" data-panel>
 <section class="catalog-bar"><label>Kịch bản đã phát hành<select id="catalog" aria-label="Kịch bản đã phát hành"></select></label><button id="new" type="button">＋ Tạo mới</button><button id="clone" type="button">Nhân bản</button></section>
 <div class="editor-heading"><div><h2 id="editor-title">Nội dung kịch bản</h2><p id="editor-state">Chưa chỉnh sửa</p></div><div class="actions"><button id="save-draft" type="button">Lưu nháp</button><button id="preview-open" type="button">▷ Chạy thử luồng</button><button id="submit" class="primary" type="button">Gửi duyệt</button></div></div>
@@ -35,10 +36,14 @@
 <section id="drafts" data-panel hidden><h2>Bản nháp của tôi</h2><p class="hint">Lưu riêng trên máy chủ theo tài khoản admin. Chưa xuất hiện trong cuộc gọi của người chơi.</p><div id="draft-list"></div></section>
 <section id="reviews" data-panel hidden><h2>Hàng đợi duyệt phát hành</h2><p class="hint">Duyệt tạo phiên bản mới. Các cuộc gọi đang diễn ra giữ phiên bản cũ.</p><button id="reviews-refresh" type="button">Tải lại</button><div id="review-list"></div></section>
 <section id="stats" data-panel hidden><div class="section-title"><h2>Thống kê luyện tập</h2><button id="refresh" type="button">Tải lại</button></div><div id="stat-cards"></div><details><summary>Xem số liệu chi tiết</summary><pre id="report"></pre></details></section>
+<section id="conversation-review-panel" data-panel hidden aria-labelledby="conversation-review-title">
+<div class="section-title"><div><h2 id="conversation-review-title">AI sửa kịch bản</h2><p class="hint">Xem hội thoại, bản sửa và phản biện. Yêu cầu sửa lại sẽ tạo báo cáo mới, giữ nguyên lịch sử.</p></div><button id="conversation-review-refresh" type="button">Tải lại</button></div>
+<form id="conversation-review-filter" class="review-filters"><label>Tìm kịch bản<input id="conversation-review-search" maxlength="120" placeholder="Tên kịch bản…"></label><label>Trạng thái<select id="conversation-review-status"><option value="published">Đã sửa và phát hành</option><option value="">Tất cả báo cáo</option><option value="pending">Đang xử lý / chờ thử lại</option><option value="rejected">Không đạt</option><option value="no_change">Giữ nguyên</option><option value="stale">Phiên bản đã đổi</option><option value="incomplete">Thiếu dữ liệu gốc</option></select></label><button type="submit">Lọc</button></form>
+<p id="conversation-review-count" class="hint" role="status" aria-live="polite"></p>
+<div class="review-table-wrap"><table class="review-table"><thead><tr><th>Kịch bản</th><th>Trạng thái</th><th>AI biên tập</th><th>AI phản biện</th><th>Thời gian</th></tr></thead><tbody id="conversation-review-list"></tbody></table></div>
+<div class="review-pagination"><button id="conversation-review-prev" type="button">Trang trước</button><button id="conversation-review-next" type="button">Trang sau</button></div>
+<article id="conversation-review-detail" hidden aria-live="polite"></article>
+</section>
 </div>
 <dialog id="preview" aria-labelledby="preview-title"><div class="section-title"><h2 id="preview-title">Chạy thử luồng hội thoại</h2><button id="preview-close" aria-label="Đóng chạy thử" type="button">×</button></div><p class="hint">Chọn phản ứng để kiểm tra đường đi và điểm kết thúc. Không gọi LLM, Rasa, micro; không phát hành hoặc lưu cuộc gọi thật.</p><div id="preview-log" role="log" aria-live="polite"></div><div id="preview-choices" class="actions"></div><button id="preview-reset" type="button">Thử lại từ đầu</button></dialog>
-</main><script>if(new URLSearchParams(location.search).get('embedded')==='1')document.getElementById('standalone-back').remove();</script><script src="/js/practice-editor-core.js?v=1"></script><script src="/js/practice-admin.js?v=3"></script><section id="conversation-review-panel" hidden style="margin:24px 0;padding:16px;border:1px solid #e5dfee;border-radius:12px;background:white;color:#30283b">
-<h2>AI cải tiến hội thoại</h2><p>AI sửa → model khác phản biện → kiểm thử → phiên bản mới. Checklist mới chỉ dùng ở lượt đánh giá sau khi qua hiệu chuẩn.</p>
-<button id="conversation-review-refresh" type="button">Tải lại báo cáo</button><span id="conversation-review-count" role="status"></span>
-<div id="conversation-review-list"></div><button id="conversation-review-prev" type="button">Trang trước</button><button id="conversation-review-next" type="button">Trang sau</button>
-</section><script src="/js/conversation-reviews.js?v=1"></script></body></html>
+</main><script>if(new URLSearchParams(location.search).get('embedded')==='1')document.getElementById('standalone-back').remove();</script><script src="/js/practice-editor-core.js?v=1"></script><script src="/js/practice-admin.js?v=4"></script><script src="/js/conversation-reviews.js?v=2"></script></body></html>

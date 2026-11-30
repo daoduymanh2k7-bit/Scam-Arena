@@ -83,7 +83,57 @@ def run():
                     current=c.execute('SELECT * FROM conversation_reviews WHERE session_id=%s',(timeout.session_id,)).fetchone()
                     assert current['attempts']==attempt and current['status']==('pending' if attempt<3 else 'rejected')
                     c.execute('UPDATE conversation_reviews SET next_attempt_at=now() WHERE review_id=%s',(current['review_id'],))
-        print('PASS: per-turn traces, distinct editor/critic, immutable core rubric, validated publication, preserved sessions, delayed question calibration, critic rejection and incomplete-history exclusion')
+        # Exercise real admin HTTP reads/revisions against the migrated temporary DB.
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app.api.practice_routes import router
+        from app.auth import get_current_user
+        app=FastAPI();app.include_router(router)
+        app.dependency_overrides[get_current_user]=lambda:{'role':'admin','user_id':user}
+        with TestClient(app) as client:
+            listed=client.get('/api/practice/admin/conversation-reviews?status=published').json()
+            assert listed['total']==1 and 'report' not in listed['rows'][0]
+            original_id=listed['rows'][0]['review_id']
+            detail=client.get(f'/api/practice/admin/conversation-reviews/{original_id}').json()
+            assert detail['can_request_revision'] and len(detail['trace'])==2
+            assert detail['report']['attempt_history'][0]['critic_model']=='critic-model'
+            baseline=detail['active_version_id']
+            body={'feedback':'Nêu rõ lý do trước khi hỏi lựa chọn của người chơi.','expected_active_version_id':baseline}
+            assert client.post(f'/api/practice/admin/conversation-reviews/{original_id}/revise',json={**body,'expected_active_version_id':1}).status_code==409
+            created=client.post(f'/api/practice/admin/conversation-reviews/{original_id}/revise',json=body)
+            assert created.status_code==200,created.text
+            child=created.json()['review_id'];assert child!=original_id
+            duplicate=client.post(f'/api/practice/admin/conversation-reviews/{original_id}/revise',json=body)
+            assert duplicate.json()['review_id']==child and duplicate.json()['already_queued']
+            assert client.post(f'/api/practice/admin/conversation-reviews/{original_id}/revise',json={**body,'feedback':'Một yêu cầu khác khi yêu cầu trước đang chạy.'}).status_code==409
+            received=[]
+            def revision_api(prompt,data,**kwargs):
+                if prompt==bot.EDITOR:
+                    received.append(data)
+                    assert data['admin_feedback']==body['feedback']
+                    assert next(s for s in data['document']['stages'] if s['id']=='details')['objective']==detail['report']['tested_changes'][0]['after']
+                    value=edit(data)
+                    value['changes'][0]['value']='Nêu rõ thông tin và lý do đã có trước khi hỏi lựa chọn mới của người chơi.'
+                    return value,'editor-model'
+                return {'decision':'approved','criteria':{k:True for k in data['rubric']},'reason':'Đã xử lý phản hồi, giữ dữ kiện.'},'critic-model'
+            with patch.object(bot,'settings',return_value=('fixture','editor-model')),patch.object(bot,'critic_models',return_value=['critic-model']),patch.object(bot,'request_json',side_effect=revision_api):assert bot.run_once()
+            assert received
+            revised=client.get(f'/api/practice/admin/conversation-reviews/{child}').json()
+            assert revised['status']=='published',revised['report'].get('reason')
+            assert revised['parent_review_id']==original_id and revised['version_id']==baseline
+            assert len(revised['related'])==2
+            original_detail=client.get(f'/api/practice/admin/conversation-reviews/{original_id}').json()
+            assert original_detail['report']['published_version_id']==baseline
+            assert original_detail['trace']==revised['trace']
+            database.initialize_database()
+            assert len(client.get(f'/api/practice/admin/conversation-reviews/{child}').json()['related'])==2
+            assert client.get('/api/practice/admin/conversation-reviews?status=wrong').status_code==422
+            assert client.get('/api/practice/admin/conversation-reviews/999999').status_code==404
+            with pool.connection() as c:
+                c.execute("UPDATE conversation_reviews SET report=report-'trace'-'attempt_history' WHERE review_id=%s",(original_id,))
+            historical=client.get(f'/api/practice/admin/conversation-reviews/{original_id}').json()
+            assert len(historical['trace'])==2  # Older reports retain transcript access through their session.
+        print('PASS: two-model publication, calibration, rejections, preserved history, admin report filters/details, revision feedback, duplicate/stale guards, immutable transcript and revision chain')
     finally:
         database.close_database();database.DATABASE_URL=original
         admin.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(name)));admin.close()

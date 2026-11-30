@@ -145,6 +145,6 @@
   $('preview-open').onclick=()=>perform($('preview-open'),async()=>{const r=await api('validate',{document:snapshot()});trialDoc=r.document;resetTrial();$('preview').showModal();});
   $('preview-close').onclick=()=>$('preview').close();$('preview-reset').onclick=resetTrial;
   window.addEventListener('beforeunload',event=>{if(dirty||jsonDirty){event.preventDefault();event.returnValue='';}});
-  try{await Promise.all([loadCatalog(),loadDrafts(),loadReviews(),loadReport()]);loadDocument(catalog[0]?.document||E.fresh(),{editing:Boolean(catalog.length)});$('content').hidden=false;status('Quyền quản trị đã được xác nhận. Chọn kịch bản hoặc tạo mới để bắt đầu.');}
+  try{await Promise.all([loadCatalog(),loadDrafts(),loadReviews(),loadReport()]);loadDocument(catalog[0]?.document||E.fresh(),{editing:Boolean(catalog.length)});$('content').hidden=false;if(new URLSearchParams(location.search).get('tab')==='conversation-review-panel')tab('conversation-review-panel');status('Quyền quản trị đã được xác nhận. Chọn mục cần quản lý ở thanh bên dưới.');}
   catch(e){status('Chưa truy cập được: '+e.message,true);}
 })();

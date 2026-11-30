@@ -48,6 +48,8 @@ def test_admin_reports_cannot_be_read_by_an_ordinary_account(monkeypatch):
         assert client.get('/api/practice/admin/conversation-reviews').status_code==401
         app.dependency_overrides[get_current_user]=lambda:{'role':'user'}
         assert client.get('/api/practice/admin/conversation-reviews').status_code==403
+        assert client.get('/api/practice/admin/conversation-reviews/1').status_code==403
+        assert client.post('/api/practice/admin/conversation-reviews/1/revise',json={'feedback':'Sửa lời thoại cho rõ hơn','expected_active_version_id':1}).status_code==403
 
 
 def test_supplementary_questions_cannot_replace_core_or_embed_commands():

@@ -210,13 +210,74 @@ def decide(review_id: int,decision: Literal['approve','reject'],user=Depends(req
 
 
 @router.get('/admin/conversation-reviews')
-def conversation_reviews(offset:int=0,limit:int=50,user=Depends(require_admin)):
+def conversation_reviews(offset:int=0,limit:int=50,status:str='',q:str='',user=Depends(require_admin)):
     from app.arena.conversation_review import clean
     if offset<0 or not 1<=limit<=100:raise HTTPException(422,'Phân trang không hợp lệ.')
+    if status not in {'','pending','published','no_change','rejected','incomplete','stale'} or len(q)>120:
+        raise HTTPException(422,'Bộ lọc không hợp lệ.')
+    where="WHERE (%s='' OR r.status=%s) AND (%s='' OR s.title ILIKE %s)"
+    params=(status,status,q,'%'+q+'%')
     with get_connection_pool().connection() as c:
-        total=c.execute('SELECT count(*) AS n FROM conversation_reviews').fetchone()['n']
-        rows=c.execute("""SELECT r.review_id,r.version_id,r.status,r.attempts,r.created_at,r.finished_at,r.report,s.title
-          FROM conversation_reviews r JOIN scenario_versions v ON v.version_id=r.version_id
-          JOIN scenarios s USING(scenario_id) ORDER BY r.review_id DESC LIMIT %s OFFSET %s""",(limit,offset)).fetchall()
-    for row in rows:row['report']=clean(row['report'])
+        joins='FROM conversation_reviews r JOIN scenario_versions v ON v.version_id=r.version_id JOIN scenarios s USING(scenario_id) '
+        total=c.execute('SELECT count(*) AS n '+joins+where,params).fetchone()['n']
+        rows=c.execute('''SELECT r.review_id,r.parent_review_id,r.version_id,r.status,r.attempts,r.created_at,r.finished_at,
+          r.report->>'editor_model' AS editor_model,r.report->>'critic_model' AS critic_model,
+          r.report->>'phase' AS phase,r.report->'critic'->>'decision' AS critic_decision,
+          r.report->>'published_version_id' AS published_version_id,s.title '''+joins+where+
+          ' ORDER BY r.review_id DESC LIMIT %s OFFSET %s',(*params,limit,offset)).fetchall()
     return {'total':total,'rows':rows}
+
+
+def conversation_review_detail(c,review_id):
+    from app.arena.conversation_review import clean,transcript
+    row=c.execute('''SELECT r.review_id,r.parent_review_id,r.version_id,r.session_id,r.status,r.attempts,r.feedback,
+      r.created_at,r.finished_at,r.report,s.title,s.active_version_id,s.status AS scenario_status,
+      cs.scenario_version_id AS source_version_id FROM conversation_reviews r
+      JOIN scenario_versions v ON v.version_id=r.version_id JOIN scenarios s USING(scenario_id)
+      JOIN call_sessions cs ON cs.session_id=r.session_id WHERE r.review_id=%s''',(review_id,)).fetchone()
+    if not row:raise HTTPException(404,'Không tìm thấy báo cáo cải tiến.')
+    row['report']=clean(row['report'])
+    row['trace']=row['report'].pop('trace',None) or transcript(c,row['session_id'])
+    row['can_request_revision']=row['status']!='pending' and bool(row['trace']) and all(t.get('context') for t in row['trace']) and row['scenario_status']=='published'
+    row['related']=c.execute('''SELECT r.review_id,r.parent_review_id,r.status,r.created_at FROM conversation_reviews r
+      WHERE r.session_id=%s ORDER BY r.review_id DESC LIMIT 100''',(row['session_id'],)).fetchall()
+    del row['session_id']
+    return row
+
+
+@router.get('/admin/conversation-reviews/{review_id}')
+def get_conversation_review(review_id:int,user=Depends(require_admin)):
+    with get_connection_pool().connection() as c:return conversation_review_detail(c,review_id)
+
+
+class ConversationRevision(BaseModel):
+    feedback:str=Field(min_length=5,max_length=2000)
+    expected_active_version_id:int=Field(gt=0)
+
+
+@router.post('/admin/conversation-reviews/{review_id}/revise')
+def revise_conversation(review_id:int,body:ConversationRevision,user=Depends(require_admin)):
+    from app.arena.conversation_review import clean
+    feedback=clean(body.feedback.strip())
+    if len(feedback)<5:raise HTTPException(422,'Hãy mô tả rõ điều cần sửa, tối thiểu 5 ký tự.')
+    with get_connection_pool().connection() as c:
+        c.execute('SELECT pg_advisory_xact_lock(736219088)')
+        row=conversation_review_detail(c,review_id)
+        scenario=c.execute('''SELECT s.scenario_id,s.active_version_id,s.status,v.definition FROM scenarios s
+          JOIN scenario_versions v ON v.version_id=s.active_version_id
+          WHERE s.scenario_id=(SELECT scenario_id FROM scenario_versions WHERE version_id=%s) FOR UPDATE OF s''',(row['version_id'],)).fetchone()
+        if scenario['active_version_id']!=body.expected_active_version_id:
+            raise HTTPException(409,'Kịch bản đã có phiên bản mới. Tải lại báo cáo trước khi yêu cầu sửa.')
+        pending=c.execute('''SELECT r.review_id,r.parent_review_id,r.feedback FROM conversation_reviews r JOIN scenario_versions v USING(version_id)
+          WHERE v.scenario_id=%s AND r.status='pending' ORDER BY r.review_id LIMIT 1''',(scenario['scenario_id'],)).fetchone()
+        if pending:
+            if pending['parent_review_id']==review_id and pending['feedback']==feedback:return {'review_id':pending['review_id'],'status':'pending','already_queued':True}
+            raise HTTPException(409,'Kịch bản đang có một yêu cầu xử lý. Hãy chờ hoặc tải lại danh sách.')
+        if not row['can_request_revision'] or scenario['status']!='published' or not scenario['definition'].get('document'):
+            raise HTTPException(409,'Báo cáo thiếu dấu vết gốc hoặc kịch bản chưa sẵn sàng để sửa lại.')
+        old=row['report']
+        payload={'phase':'queued','trace':row['trace'],'source_version_id':row['source_version_id'],
+          'previous_review':{k:old[k] for k in ('proposal','critic','tested_changes','editor_model','critic_model') if k in old}}
+        return c.execute('''INSERT INTO conversation_reviews(session_id,version_id,parent_review_id,feedback,requested_by,report)
+          SELECT session_id,%s,review_id,%s,%s,%s FROM conversation_reviews WHERE review_id=%s
+          RETURNING review_id,status''',(scenario['active_version_id'],feedback,user['user_id'],Jsonb(payload),review_id)).fetchone()
