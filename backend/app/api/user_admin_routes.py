@@ -20,8 +20,7 @@ def list_users(search: str=Query(default='',max_length=64), state: Literal['all'
                page_size: int=Query(default=25,ge=1,le=100), user=Depends(require_admin), response: Response=None):
     if response is not None:response.headers["Cache-Control"]="no-store"
     where="WHERE position(lower(%s) in lower(u.username))>0 AND (%s='all' OR u.is_locked=(%s='locked')) AND (%s='all' OR u.role=%s)"
-    import unicodedata
-    args=(unicodedata.normalize('NFC',' '.join(search.split())),state,state,role,role)
+    args=(search.strip(),state,state,role,role)
     with get_connection_pool().connection() as c:
         total=c.execute('SELECT count(*) AS n FROM app_users u '+where,args).fetchone()['n']
         admins=c.execute("SELECT count(*) AS n FROM app_users WHERE role='admin' AND NOT is_locked").fetchone()['n']

@@ -75,7 +75,7 @@ Tests use deterministic fixtures and mocked evaluators to validate workflow and 
 
 ## Compact global reply catalog
 
-Account names now allow Vietnamese letters and ordinary spaces, with a normalized length of 3–32 characters. Registration and login share NFC normalization, lowercase conversion and collapsing of repeated ordinary spaces. The canonical name is stored under the existing unique constraint, so composed/decomposed accents and differences in case/extra spaces cannot create duplicate accounts. Accent-free and accented names remain distinct. Existing ASCII names and punctuation stay compatible; control/invisible characters, links and markup are rejected. Admin substring search normalizes Unicode in the same way. User IDs, session ownership and passwords are unchanged.
+New account names use the original 3–32 ASCII character policy: letters, digits, period, underscore and hyphen, without accents or spaces. The registration page explains this with examples. Existing accounts and sessions are not modified.
 
 Scenarios → All LLM replies opens a four-column compact table across every scenario version, including historical and archived versions. The admin-only `/api/arena/admin/lines` endpoint performs literal substring search, scenario/state filtering and bounded pagination (50 rows by default, at most 100). Only summary fields are sent for the list. Opening a row loads full text and the evaluation checklist from the admin-only detail endpoint. Original context snapshots and hashes are never included. Trigger samples are masked before display. Historical versions are marked in detail and are not considered reusable merely because a prior evaluation approved them.
 
