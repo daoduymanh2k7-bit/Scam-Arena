@@ -24,7 +24,10 @@ def settings(mode="message"):
     prefix = f"XAPIKEY_{mode.upper()}"
     key = os.getenv(f"{prefix}_API_KEY", "").strip()
     default = "gpt-6.2-sol" if mode == "call" else "gpt-6.1-sol"
-    return key, os.getenv(f"{prefix}_MODEL", default).strip() or default
+    model = os.getenv(f"{prefix}_MODEL", default).strip() or default
+    if "astra" in model.lower():
+        model = default
+    return key, model
 
 
 def model_order(mode="message"):
