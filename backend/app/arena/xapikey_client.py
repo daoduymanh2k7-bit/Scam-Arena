@@ -23,7 +23,7 @@ def settings(mode="message"):
         raise ValueError("Unsupported interaction mode")
     prefix = f"XAPIKEY_{mode.upper()}"
     key = os.getenv(f"{prefix}_API_KEY", "").strip()
-    default = "gpt-6.2-sol" if mode == "call" else "gpt-6-luna"
+    default = "gpt-6.2-sol" if mode == "call" else "gpt-6.1-sol"
     return key, os.getenv(f"{prefix}_MODEL", default).strip() or default
 
 
