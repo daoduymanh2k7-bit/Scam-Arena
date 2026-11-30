@@ -30,7 +30,8 @@ def settings(mode="message"):
 def model_order(mode="message"):
     _, primary = settings(mode)
     backups = os.getenv(f"XAPIKEY_{mode.upper()}_FALLBACK_MODELS", DEFAULT_FALLBACKS[mode])
-    return list(dict.fromkeys([primary] + [m.strip() for m in backups.split(",") if m.strip()]))[:8]
+    models = [m for m in dict.fromkeys([primary] + [m.strip() for m in backups.split(",") if m.strip()]) if "astra" not in m.lower()]
+    return models[:8]
 
 
 def _cooldown(key, seconds):
