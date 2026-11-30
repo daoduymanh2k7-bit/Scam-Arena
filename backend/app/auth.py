@@ -9,6 +9,7 @@ from fastapi import Cookie, Depends, HTTPException, Response, status
 from psycopg.errors import UniqueViolation
 
 from app.database import get_connection_pool
+from app.usernames import normalize_username
 
 COOKIE_NAME = "scam_arena_session"
 SESSION_DAYS = 14
@@ -62,7 +63,7 @@ def clear_auth_cookie(response: Response) -> None:
 
 
 def register(username: str, password: str) -> tuple[dict, str]:
-    username = username.strip().lower()
+    username = normalize_username(username)
     try:
         with get_connection_pool().connection() as connection, connection.cursor() as cursor:
             cursor.execute(
@@ -80,7 +81,7 @@ def login(username: str, password: str) -> tuple[dict, str]:
     with get_connection_pool().connection() as connection, connection.cursor() as cursor:
         cursor.execute(
             "SELECT user_id,username,password_hash,role,is_locked,onboarding_completed_at,retry_guidance_completed_at FROM app_users WHERE username=%s FOR UPDATE",
-            (username.strip().lower(),),
+            (normalize_username(username),),
         )
         user = cursor.fetchone()
         if not user or not _verify_password(password, user["password_hash"]):

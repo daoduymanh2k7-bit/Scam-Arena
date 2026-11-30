@@ -38,7 +38,8 @@
   }
   function transcriptView(row,parent){empty(parent,'Hội thoại được ghi trong cuộc gọi gốc, chưa thay bằng bản sửa. Thông tin nhạy cảm đã được che; lời chào giao diện không có trong log sẽ không được tự bổ sung.');
     const first=row.trace?.[0]?.context?.caller_line;if(first){const p=el('div',undefined,'review-turn caller');p.append(el('strong','Người gọi · trước lượt đầu'),el('p',first));parent.append(p);}
-    for(const t of row.trace||[]){for(const [label,value,cls] of [['Người chơi',t.player,'player'],['Người gọi',t.caller,'caller']]){const p=el('div',undefined,'review-turn '+cls);p.append(el('strong',`Lượt ${t.turn} · ${label}`),el('p',value||'—'));parent.append(p);}}
+    for(const t of row.trace||[]){for(const [label,value,cls] of [['Người chơi',t.player,'player'],[t.replaced_replies?.length?'Người gọi · câu cuối được ưu tiên':'Người gọi',t.caller,'caller']]){const p=el('div',undefined,'review-turn '+cls);p.append(el('strong',`Lượt ${t.turn} · ${label}`),el('p',value||'—'));parent.append(p);}
+      if(t.replaced_replies?.length){const history=el('details');history.append(el('summary',`${t.replaced_replies.length} câu đã được yêu cầu thay thế`));for(const r of t.replaced_replies){history.append(el('p',`${date(r.replaced_at)} · ${r.text}`));}parent.append(history);}}
     if(!row.trace?.length)empty(parent,'Không còn hội thoại gốc để hiển thị.');
   }
   function criticView(row,parent){const r=row.report||{};note(parent,'Tiến độ',phases[r.phase]||names[row.status]);note(parent,'AI biên tập',r.editor_model||'Chưa có kết quả');note(parent,'AI phản biện',r.critic_model||'Chưa có kết quả');

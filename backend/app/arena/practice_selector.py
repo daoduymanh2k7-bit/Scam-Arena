@@ -6,13 +6,15 @@ FRAUD_PROBABILITY = 0.75
 SELECTION_POLICY = 'mixed-v2-class-cycles'
 
 
-def choose(rows, recent, level, seed, seen_counts=None, *, policy=SELECTION_POLICY):
+def choose(rows, recent, level, seed, seen_counts=None, *, policy=SELECTION_POLICY,force_fraud=False):
     rng=random.Random(seed)
     # Pick truth class first: adding many variants must not skew the true/false ratio.
     kinds=sorted({row['scenario_kind'] for row in rows})
     kind=(rng.choice(kinds) if policy=='mixed-v1' else
           ('fraud' if rng.random()<FRAUD_PROBABILITY else 'benign') if len(kinds)==2 else kinds[0])
+    if force_fraud:kind='fraud'
     pool=[r for r in rows if r['scenario_kind']==kind]
+    if not pool:raise ValueError('Chưa có tình huống giả mạo đang mở cho lựa chọn này.')
     distances=[abs(r['difficulty']-level) for r in pool]
     best=min(distances)
     pool=[r for r in pool if abs(r['difficulty']-level)==best]
@@ -36,10 +38,10 @@ def replay_selection(snapshot, seed):
     if policy not in {'mixed-v1',SELECTION_POLICY}:
         raise ValueError('Không hỗ trợ phiên bản chọn kịch bản này.')
     return choose(snapshot['candidates'],snapshot['recent'],snapshot['level'],seed,
-                  snapshot.get('seen_counts'),policy=policy)
+                  snapshot.get('seen_counts'),policy=policy,force_fraud=snapshot.get('force_fraud',False))
 
 
-def select(cursor,user_id,family,difficulty,seed):
+def select(cursor,user_id,family,difficulty,seed,*,force_fraud=False):
     if family!='any' and family not in FAMILIES: raise ValueError('Chủ đề không hợp lệ.')
     # Serialize selection until start_call commits the new session, including
     # two tabs starting calls simultaneously on the same account.
@@ -72,7 +74,7 @@ def select(cursor,user_id,family,difficulty,seed):
         if len(results)>=5:
             accuracy=sum(r['correct'] for r in results)/len(results)
             level=3 if accuracy>=0.8 else 2 if accuracy>=0.5 else 1
-    selected=choose(rows,recent,level,seed,seen_counts).copy()
-    selected['_selection']={'policy':SELECTION_POLICY,'fraud_probability':FRAUD_PROBABILITY,
-                            'candidates':rows,'recent':recent,'level':level,'seen_counts':seen_counts}
+    selected=choose(rows,recent,level,seed,seen_counts,force_fraud=force_fraud).copy()
+    selected['_selection']={'policy':SELECTION_POLICY,'fraud_probability':1.0 if force_fraud else FRAUD_PROBABILITY,
+                            'candidates':rows,'recent':recent,'level':level,'seen_counts':seen_counts,'force_fraud':force_fraud}
     return selected,level

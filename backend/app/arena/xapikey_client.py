@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _cooldowns = {}
 DEFAULT_FALLBACKS = {
-    "call": "gpt-6.2-sol,deepseek-v4.1-flash-1017,gpt-6-luna",
+    "call": "gpt-6.1-sol,deepseek-v4.1-flash-1017,gpt-6-luna",
     "message": "gpt-6.1-sol,gpt-6.2-sol,deepseek-v4.1-flash-1017",
 }
 
@@ -23,7 +23,7 @@ def settings(mode="message"):
         raise ValueError("Unsupported interaction mode")
     prefix = f"XAPIKEY_{mode.upper()}"
     key = os.getenv(f"{prefix}_API_KEY", "").strip()
-    default = "gpt-6.1-sol" if mode == "call" else "gpt-6-luna"
+    default = "gpt-6.2-sol" if mode == "call" else "gpt-6-luna"
     return key, os.getenv(f"{prefix}_MODEL", default).strip() or default
 
 
@@ -129,7 +129,12 @@ def request_json(instructions, context, *, max_tokens=400, timeout=None, validat
                 raise RuntimeError(f"X-APIKEY HTTP {exc.code}") from None
         except (TimeoutError, URLError, OSError):
             last_failure = "timeout_or_network"
-        except (ValueError, TypeError, AttributeError, IndexError):
+        except ValueError as exc:
+            reason=str(exc)
+            last_failure=reason if reason in {'empty_response','invalid_json'} else 'content_rejected' if reason=='invalid_result' else 'invalid_response'
+            # A rejected answer is specific to this input, not a service outage.
+            if reason=='invalid_result':cooldown=0
+        except (TypeError, AttributeError, IndexError):
             last_failure = "invalid_response"
         _cooldown((*identity, model), cooldown)
         log.warning("X-APIKEY model=%s failed=%s; trying next available model", model, last_failure)

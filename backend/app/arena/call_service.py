@@ -129,7 +129,7 @@ def random_scenario() -> dict[str, str]:
     return random.choice(scenarios)
 
 
-def start_call(scenario_key: str, user_id: str, interaction_mode: str = "message", practice_difficulty: str = 'adaptive', exercise_mode: str = 'training') -> StartCallResponse:
+def start_call(scenario_key: str, user_id: str, interaction_mode: str = "message", practice_difficulty: str = 'adaptive', exercise_mode: str = 'training', *, first_call_fraud: bool = False) -> StartCallResponse:
     requested_key=scenario_key
     mixed=scenario_key.startswith('mixed-')
     if mixed and interaction_mode!='call': raise ValueError('Cuộc gọi bất ngờ dùng trong chế độ Cuộc gọi.')
@@ -141,7 +141,7 @@ def start_call(scenario_key: str, user_id: str, interaction_mode: str = "message
     with get_connection_pool().connection() as connection, connection.cursor() as cursor:
         if mixed:
             from app.arena.practice_selector import select
-            choice,level=select(cursor,user_id,requested_key.removeprefix('mixed-'),practice_difficulty,seed)
+            choice,level=select(cursor,user_id,requested_key.removeprefix('mixed-'),practice_difficulty,seed,force_fraud=first_call_fraud)
             scenario_key=choice['scenario_name']
 
         cursor.execute(
@@ -615,7 +615,7 @@ def regenerate_turn_line(session_id: UUID, turn_no: int, old_line_id: int | None
     with get_connection_pool().connection() as connection, connection.cursor() as cursor:
         # Generation happens outside locks. Recheck under the session/turn locks so
         # a double click or a concurrent new turn cannot penalize/replace stale text.
-        cursor.execute("""SELECT t.line_id,t.bot_reply_text,s.interaction_mode,s.exercise_mode,s.ended_at,s.abandoned_at,s.turn_no AS latest_turn_no
+        cursor.execute("""SELECT t.line_id,t.bot_reply_text,t.line_source,t.line_latency_ms,t.review_trace,t.reply_revisions,s.interaction_mode,s.exercise_mode,s.ended_at,s.abandoned_at,s.turn_no AS latest_turn_no
                           FROM call_turns t JOIN call_sessions s USING(session_id)
                           WHERE t.session_id=%s AND s.user_id=%s AND t.turn_no=%s FOR UPDATE OF s,t""",
                        (session_id,user_id,turn_no))
@@ -623,11 +623,24 @@ def regenerate_turn_line(session_id: UUID, turn_no: int, old_line_id: int | None
         _check_regeneration_turn(current, turn_no, old_line_id)
         if current['line_id'] != turn['line_id'] or current['bot_reply_text'] != turn['bot_reply_text']:
             raise ValueError("Câu trả lời đã được tạo lại. Hãy dùng câu mới nhất.")
+        old_score=0
         if turn['line_id'] is not None and turn['line_source'] != 'fixed':
-            _adjust_line_preference(cursor,turn['line_id'],-1)
-        cursor.execute("""UPDATE call_turns SET bot_reply_text=%s,line_id=%s,line_source=%s,line_latency_ms=%s,review_trace=NULL
+            old_score=_adjust_line_preference(cursor,turn['line_id'],-1)
+        if result.line_id is not None:
+            cursor.execute('''UPDATE dialogue_lines SET preference_score=LEAST(100,GREATEST(preference_score,%s))
+                WHERE line_id=%s AND source='llm' ''',(max(1,old_score+2),result.line_id))
+        from app.arena.conversation_review import clean,stamp
+        from psycopg.types.json import Jsonb
+        revisions=list(current.get('reply_revisions') or [])
+        revisions.append(clean({'text':current['bot_reply_text'],'line_id':current['line_id'],
+            'source':current['line_source'],'replaced_at':stamp(),'reason':'player_requested_alternative'}))
+        trace=current.get('review_trace')
+        if trace and result.line_id is not None:
+            context_row=cursor.execute('SELECT review_context FROM dialogue_lines WHERE line_id=%s',(result.line_id,)).fetchone()
+            trace={**trace,'selected_reply_context':clean((context_row or {}).get('review_context') or {})}
+        cursor.execute("""UPDATE call_turns SET bot_reply_text=%s,line_id=%s,line_source=%s,line_latency_ms=%s,reply_revisions=%s,review_trace=%s
                        WHERE session_id=%s AND turn_no=%s""",
-                       (result.text,result.line_id,result.source,result.latency_ms,session_id,turn_no))
+                       (result.text,result.line_id,result.source,result.latency_ms,Jsonb(revisions),Jsonb(trace) if trace else None,session_id,turn_no))
         invalidate_memory(cursor, session_id)
     return RegeneratedLineResponse(bot_text=result.text,line_source=result.source,
         line_latency_ms=result.latency_ms,line_id=result.line_id,turn_no=turn_no)

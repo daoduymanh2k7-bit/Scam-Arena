@@ -137,6 +137,17 @@ def test_bad_json_and_invalid_schema_try_next_model(monkeypatch):
     assert send.call_count == 3
 
 
+def test_validation_rejection_does_not_disable_healthy_model_for_next_input(monkeypatch):
+    setup_chain(monkeypatch)
+    monkeypatch.setenv('XAPIKEY_CALL_FALLBACK_MODELS','')
+    with patch.object(xapikey_client,'urlopen',return_value=response('{"line":"Xin chao"}')):
+        with pytest.raises(RuntimeError,match='content_rejected'):
+            xapikey_client.request_json('test',{'interaction_mode':'call'},validate_result=lambda value:False)
+    with patch.object(xapikey_client,'urlopen',return_value=response('{"line":"Xin chao"}')) as send:
+        assert xapikey_client.request_json('test',{'interaction_mode':'call'})[1]=='primary'
+        assert send.call_count==1
+
+
 def test_timeout_budget_is_not_multiplied_by_model_count(monkeypatch):
     setup_chain(monkeypatch)
     clock = [100.]

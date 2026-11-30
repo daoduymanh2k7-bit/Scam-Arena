@@ -46,7 +46,7 @@ def random_scenario() -> dict[str, str]:
 @router.post("/calls", response_model=StartCallResponse)
 def start_call(request: StartCallRequest, user: dict = Depends(get_current_user)) -> StartCallResponse:
     try:
-        return call_service.start_call(request.scenario_key, user["user_id"], request.interaction_mode,request.practice_difficulty,request.exercise_mode)
+        return call_service.start_call(request.scenario_key, user["user_id"], request.interaction_mode,request.practice_difficulty,request.exercise_mode,first_call_fraud=request.first_call_fraud)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Không tìm thấy kịch bản đã xuất bản.") from exc
     except ValueError as exc:

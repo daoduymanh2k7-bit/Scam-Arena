@@ -106,6 +106,15 @@ def run():
         database.close_database();database.initialize_database()
         assert users.list_users(search='learner-check',state='all',role='all',page=1,page_size=25,user=surviving)['total']==1
         assert len(users.user_events(person['user_id'],surviving))==2
+        import unicodedata
+        with TestClient(app) as client:
+            created_user=client.post('/api/auth/register',json={'username':'  Đào   Duy Mạnh  ','password':password})
+            assert created_user.status_code==201,created_user.text
+            assert created_user.json()['username']=='đào duy mạnh'
+            assert client.post('/api/auth/register',json={'username':unicodedata.normalize('NFD','ĐÀO DUY MẠNH'),'password':password}).status_code==409
+            assert client.post('/api/auth/login',json={'username':unicodedata.normalize('NFD','Đào  Duy Mạnh'),'password':password}).status_code==200
+            assert client.post('/api/auth/login',json={'username':'Dao Duy Manh','password':password}).status_code==401
+            assert users.list_users(search=unicodedata.normalize('NFD','Duy Mạnh'),state='all',role='all',page=1,page_size=25,user=surviving)['total']==1
         print('PASS: account migration/restart, admin-only access, literal search/pagination, aggregates without private content, lock/login/cookie revocation, unlock, audit history, stale-state protection and concurrent last-admin safety')
     finally:
         database.close_database();database.DATABASE_URL=original

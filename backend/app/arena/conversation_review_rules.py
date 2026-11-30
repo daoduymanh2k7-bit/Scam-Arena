@@ -56,7 +56,7 @@ def candidate(document,proposal,trace):
     by_turn={t['turn']:t for t in trace}
     for issue in proposal['issues']:
         turn=by_turn.get(issue['turn'])
-        if not turn or issue['evidence'] not in turn['player']+'\n'+turn['caller']+'\n'+str((turn.get('context') or {}).get('caller_line','')):raise ValueError('unsupported_evidence')
+        if not turn or issue['evidence'] not in turn['player']+'\n'+turn['caller']+'\n'+str((turn.get('context') or {}).get('caller_line',''))+'\n'+'\n'.join(r.get('text','') for r in turn.get('replaced_replies',[])):raise ValueError('unsupported_evidence')
     result=copy.deepcopy(document);stages={s['id']:s for s in result['stages']};seen=set()
     for change in proposal['changes']:
         key=(change['stage'],change['field'])

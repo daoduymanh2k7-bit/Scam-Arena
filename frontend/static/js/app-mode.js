@@ -28,6 +28,7 @@
   const inbox = new PhoneInbox(phone);
   new PhoneApps(inbox);
   let timer = null;
+  let firstCallOfVisit = true;
   let startedAt = 0;
   let loadingScenarios = false;
   let scenariosLoaded = false;
@@ -352,7 +353,7 @@
     briefingText.textContent='Đang chuẩn bị tình huống…';
     try {
       const response=await Api.startCall(selectedScenario,'call',practicePanel.querySelector('[data-difficulty]').value,
-          isMixed()?practicePanel.querySelector('[data-exercise]').value:'training');
+          isMixed()?practicePanel.querySelector('[data-exercise]').value:'training',firstCallOfVisit);
       if(run!==callRun||sequence!==briefingSequence||phone.dataset.callState!=='ringing'){
         void finishSession(response.session_id);return;
       }
@@ -375,6 +376,7 @@
   async function answerCall() {
     if(phone.dataset.callState!=='ringing'||!preparedStart||acceptCall.disabled)return;
     const response=preparedStart;
+    firstCallOfVisit=false;
     preparedStart=null;
     setCallState("active", "Đang chuẩn bị micro…", true, true);
     const run = callRun;
@@ -870,6 +872,7 @@
     document.body.dataset.workspace = mode;
     if (previous === 'call' && !isCall) resetCall();
     if (enteringCall) {
+      firstCallOfVisit=true;
       loadCallScenarios();
       void CallMicrophone.preload().catch(() => {});
     }

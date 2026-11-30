@@ -133,7 +133,37 @@ def run():
                 c.execute("UPDATE conversation_reviews SET report=report-'trace'-'attempt_history' WHERE review_id=%s",(original_id,))
             historical=client.get(f'/api/practice/admin/conversation-reviews/{original_id}').json()
             assert len(historical['trace'])==2  # Older reports retain transcript access through their session.
-        print('PASS: two-model publication, calibration, rejections, preserved history, admin report filters/details, revision feedback, duplicate/stale guards, immutable transcript and revision chain')
+        regenerated=calls.start_call('practice-known-contact-impostor-1',user,'call')
+        with patch.object(calls,'detect_intent',return_value=SimpleNamespace(intent=SimpleNamespace(value='comply'),matched_rule='fixture')),patch.object(calls,'resolve_bot_line',side_effect=lambda **kw:LineResult(kw['fixed_text'],None,'fixed',0)):
+            calls.submit_turn(regenerated.session_id,'Tôi muốn nghe rõ yêu cầu.',2,user)
+        with pool.connection() as c:
+            before_turn=c.execute('SELECT * FROM call_turns WHERE session_id=%s',(regenerated.session_id,)).fetchone()
+        original_text=before_turn['bot_reply_text'];ids=[]
+        for number in range(2):
+            value=f'Mình nói rõ hơn về công việc đã nhắc tới lần {number+1}.'
+            with pool.connection() as c:
+                lid=c.execute("INSERT INTO dialogue_lines(node_id,intent,is_reprompt,line_text,source,review_status) VALUES(%s,%s,%s,%s,'llm','pending') RETURNING line_id",(before_turn['target_node_id'],before_turn['intent'],before_turn['is_reprompt'],value)).fetchone()['line_id']
+            with patch.object(calls,'regenerate_line_for_turn',return_value=LineResult(value,lid,'llm',5)):
+                calls.regenerate_turn_line(regenerated.session_id,1,ids[-1] if ids else None,user)
+            ids.append(lid)
+        with pool.connection() as c:
+            updated=c.execute('SELECT * FROM call_turns WHERE session_id=%s',(regenerated.session_id,)).fetchone()
+            assert updated['review_trace']['caller_line']==before_turn['review_trace']['caller_line']
+            assert updated['reply_revisions'][0]['text']==original_text and len(updated['reply_revisions'])==2
+            assert updated['bot_reply_text']==value
+            scores={r['line_id']:r['preference_score'] for r in c.execute('SELECT line_id,preference_score FROM dialogue_lines WHERE line_id=ANY(%s)',(ids,)).fetchall()}
+            assert scores[ids[-1]]>scores[ids[0]]
+            assert c.execute('SELECT review_status FROM dialogue_lines WHERE line_id=%s',(ids[-1],)).fetchone()['review_status']=='pending'
+        with patch.object(calls,'detect_intent',return_value=SimpleNamespace(intent=SimpleNamespace(value='comply'),matched_rule='fixture')),patch.object(calls,'resolve_bot_line',side_effect=lambda **kw:LineResult(kw['fixed_text'],None,'fixed',0)):
+            calls.submit_turn(regenerated.session_id,'Mình muốn biết rõ hơn.',2,user)
+        calls.finish_call(regenerated.session_id,user)
+        with patch.object(bot,'settings',return_value=('fixture','editor-model')),patch.object(bot,'critic_models',return_value=['critic-model']),patch.object(bot,'request_json',side_effect=api):assert bot.run_once()
+        with pool.connection() as c:
+            reviewed=c.execute('SELECT * FROM conversation_reviews WHERE session_id=%s',(regenerated.session_id,)).fetchone()
+            assert reviewed['status']=='published',reviewed['report'].get('reason')
+            assert reviewed['report']['trace'][0]['caller']==value
+            assert len(reviewed['report']['trace'][0]['replaced_replies'])==2
+        print('PASS: two-model workflow, revision chains, regeneration preserves context/history, latest reply preference without bypassing review, regenerated conversation remains reviewable')
     finally:
         database.close_database();database.DATABASE_URL=original
         admin.execute(sql.SQL('DROP DATABASE {} WITH (FORCE)').format(sql.Identifier(name)));admin.close()

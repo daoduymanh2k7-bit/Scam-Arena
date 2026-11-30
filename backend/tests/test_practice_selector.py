@@ -34,6 +34,17 @@ def test_replay_and_difficulty_and_truth_class_are_stable():
     assert any(kinds[i]==kinds[i+1] for i in range(len(kinds)-1))
 
 
+def test_first_call_forces_fraud_and_preserves_rotation_and_replay():
+    from app.arena.practice_selector import SELECTION_POLICY
+    rows=[dict(scenario_id=i,scenario_kind=kind,difficulty=1,selection_weight=1)
+          for i,kind in enumerate(['benign','fraud','fraud'])]
+    snapshot={'policy':SELECTION_POLICY,'candidates':rows,'recent':[],'level':1,'seen_counts':{'1':5},'force_fraud':True}
+    for seed in range(100):
+        assert choose(rows,[],1,str(seed),{'1':5},force_fraud=True)['scenario_id']==2
+        assert replay_selection(snapshot,str(seed))['scenario_id']==2
+    with pytest.raises(ValueError):choose(rows[:1],[],1,'seed',force_fraud=True)
+
+
 def test_recency_reduces_selection_without_forcing_alternation():
     rows=[dict(scenario_id=i,scenario_kind='benign',difficulty=1,selection_weight=1) for i in range(3)]
     picked=[choose(rows,[0,0,0],1,str(seed))['scenario_id'] for seed in range(1000)]

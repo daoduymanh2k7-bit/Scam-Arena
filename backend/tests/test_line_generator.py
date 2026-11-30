@@ -18,6 +18,17 @@ def test_cache_key():
     assert cache_key('Mã **** đây','Mã 123456 đây') is None
     assert cache_key('Tôi muốn xác minh') == normalize_phrase('Tôi muốn xác minh')
 
+
+def test_only_exact_server_demo_reference_can_pass_number_filter():
+    ctx={'case_facts':{'reference':'DEMO-1234'}}
+    assert validate_line('Tôi gọi về lịch hẹn DEMO-1234.',context=ctx)
+    for text in ['Mã 1234 của bạn.', 'Hồ sơ DEMO-9999.', 'Hồ sơ DEMO-1234567.',
+                 'Hồ sơ XDEMO-1234.', 'Hồ sơ DEMO-1234XYZ.', 'DEMO-1234 và mã 987654.',
+                 'Xem https://example.com/DEMO-1234', 'Gửi DEMO-1234@example.com']:
+        assert validate_line(text,context=ctx) is None
+    assert validate_line('Hồ sơ DEMO-1234.') is None
+    assert validate_line('Mã 123456.',context={'case_facts':{'reference':'123456'}}) is None
+
 def test_pool_avoids_previous():
     rows=[{'line_id':1,'line_text':'A','use_count':0},{'line_id':2,'line_text':'B','use_count':1}]
     assert pick_from_pool(rows,'A')['line_text']=='B'

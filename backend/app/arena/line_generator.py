@@ -51,7 +51,14 @@ def validate_line(text, player_text='', context=None):
     if not isinstance(text,str): return None
     text=text.strip()
     if not 5 <= len(text) <= 300 or not re.sub(r'\s+',' ',text).strip(): return None
-    if re.search(r'https?://|www\.|\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|\d{4,}',text,re.I): return None
+    if re.search(r'https?://|www\.|\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}',text,re.I): return None
+    # Permit only the exact synthetic case reference issued by the server.
+    # Keep blocking arbitrary codes, longer lookalikes and all external links.
+    number_text=text
+    reference=((context or {}).get('case_facts') or {}).get('reference')
+    if isinstance(reference,str) and re.fullmatch(r'DEMO-\d{4}',reference):
+        number_text=re.sub(r'(?<![\w-])'+re.escape(reference)+r'(?![\w-])','DEMO-REF',text)
+    if re.search(r'\d{4,}',number_text):return None
     if re.search(r'\b(?:tôi là (?:một )?ai|mô hình ngôn ngữ|trợ lý ai|as an ai)\b',text,re.I): return None
     if '```' in text or text.strip().casefold()==player_text.strip().casefold(): return None
     from app.arena.turn_handoff import promises_unperformed_work
