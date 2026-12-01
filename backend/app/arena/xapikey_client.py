@@ -12,6 +12,7 @@ from urllib.request import Request, urlopen
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _cooldowns = {}
+DEFAULT_MODELS = {'call': 'gpt-6.2-sol', 'message': 'gpt-6-luna'}
 DEFAULT_FALLBACKS = {
     "call": "gpt-6.1-sol,deepseek-v4.1-flash-1017,gpt-6-luna",
     "message": "gpt-6.1-sol,gpt-6.2-sol,deepseek-v4.1-flash-1017",
@@ -23,9 +24,9 @@ def settings(mode="message"):
         raise ValueError("Unsupported interaction mode")
     prefix = f"XAPIKEY_{mode.upper()}"
     key = os.getenv(f"{prefix}_API_KEY", "").strip()
-    model = os.getenv(f"{prefix}_MODEL", "gpt-6.1-sol").strip() or "gpt-6.1-sol"
+    model = os.getenv(f"{prefix}_MODEL", DEFAULT_MODELS[mode]).strip() or DEFAULT_MODELS[mode]
     if "astra" in model.lower():
-        model = "gpt-6.1-sol"
+        model = DEFAULT_MODELS[mode]
     return key, model
 
 

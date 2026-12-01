@@ -1,0 +1,303 @@
+{
+  "baseline": {
+    "model": {
+      "file": "baseline.tar.gz",
+      "sha256": "f5111b563a095e97f11a19250f79122b48996adeeee4a6c6935e0de3e385dfdb"
+    },
+    "metrics": {
+      "rows": 80,
+      "correct": 54,
+      "accuracy": 0.675,
+      "macro_f1": 0.6788669964366558,
+      "false_certain": 8,
+      "false_risk": 3,
+      "classes": {
+        "verify": {
+          "correct": 8,
+          "support": 10,
+          "f1": 0.6153846153846154
+        },
+        "refuse": {
+          "correct": 6,
+          "support": 10,
+          "f1": 0.7058823529411765
+        },
+        "doubt": {
+          "correct": 6,
+          "support": 10,
+          "f1": 0.5454545454545454
+        },
+        "comply": {
+          "correct": 7,
+          "support": 10,
+          "f1": 0.7777777777777778
+        },
+        "share_sensitive": {
+          "correct": 8,
+          "support": 10,
+          "f1": 0.8
+        },
+        "transfer_money": {
+          "correct": 10,
+          "support": 10,
+          "f1": 0.9523809523809523
+        },
+        "hang_up": {
+          "correct": 7,
+          "support": 10,
+          "f1": 0.8235294117647058
+        },
+        "unknown": {
+          "correct": 2,
+          "support": 10,
+          "f1": 0.21052631578947367
+        }
+      },
+      "confusion": {
+        "verify": {
+          "verify": 8,
+          "refuse": 0,
+          "doubt": 0,
+          "comply": 0,
+          "share_sensitive": 1,
+          "transfer_money": 1,
+          "hang_up": 0,
+          "unknown": 0
+        },
+        "refuse": {
+          "verify": 1,
+          "refuse": 6,
+          "doubt": 1,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 2
+        },
+        "doubt": {
+          "verify": 0,
+          "refuse": 0,
+          "doubt": 6,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 4
+        },
+        "comply": {
+          "verify": 0,
+          "refuse": 0,
+          "doubt": 2,
+          "comply": 7,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 1
+        },
+        "share_sensitive": {
+          "verify": 2,
+          "refuse": 0,
+          "doubt": 0,
+          "comply": 0,
+          "share_sensitive": 8,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 0
+        },
+        "transfer_money": {
+          "verify": 0,
+          "refuse": 0,
+          "doubt": 0,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 10,
+          "hang_up": 0,
+          "unknown": 0
+        },
+        "hang_up": {
+          "verify": 1,
+          "refuse": 1,
+          "doubt": 0,
+          "comply": 0,
+          "share_sensitive": 1,
+          "transfer_money": 0,
+          "hang_up": 7,
+          "unknown": 0
+        },
+        "unknown": {
+          "verify": 4,
+          "refuse": 0,
+          "doubt": 3,
+          "comply": 1,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 2
+        }
+      }
+    }
+  },
+  "promotion": "independent_holdout_required",
+  "candidate": {
+    "model": {
+      "file": "candidate.tar.gz",
+      "sha256": "613db5ff2c3e9ff3c88e3259c435d3577c2cb41ab2bed42e79a32d76283b2e15"
+    },
+    "metrics": {
+      "rows": 80,
+      "correct": 61,
+      "accuracy": 0.7625,
+      "macro_f1": 0.7697491422891881,
+      "false_certain": 3,
+      "false_risk": 1,
+      "classes": {
+        "verify": {
+          "correct": 8,
+          "support": 10,
+          "f1": 0.8
+        },
+        "refuse": {
+          "correct": 6,
+          "support": 10,
+          "f1": 0.631578947368421
+        },
+        "doubt": {
+          "correct": 6,
+          "support": 10,
+          "f1": 0.5454545454545454
+        },
+        "comply": {
+          "correct": 8,
+          "support": 10,
+          "f1": 0.8421052631578947
+        },
+        "share_sensitive": {
+          "correct": 8,
+          "support": 10,
+          "f1": 0.8888888888888888
+        },
+        "transfer_money": {
+          "correct": 10,
+          "support": 10,
+          "f1": 0.9523809523809523
+        },
+        "hang_up": {
+          "correct": 8,
+          "support": 10,
+          "f1": 0.8888888888888888
+        },
+        "unknown": {
+          "correct": 7,
+          "support": 10,
+          "f1": 0.6086956521739131
+        }
+      },
+      "confusion": {
+        "verify": {
+          "verify": 8,
+          "refuse": 0,
+          "doubt": 1,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 1,
+          "hang_up": 0,
+          "unknown": 0
+        },
+        "refuse": {
+          "verify": 1,
+          "refuse": 6,
+          "doubt": 1,
+          "comply": 1,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 1
+        },
+        "doubt": {
+          "verify": 0,
+          "refuse": 1,
+          "doubt": 6,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 3
+        },
+        "comply": {
+          "verify": 0,
+          "refuse": 0,
+          "doubt": 1,
+          "comply": 8,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 1
+        },
+        "share_sensitive": {
+          "verify": 0,
+          "refuse": 1,
+          "doubt": 0,
+          "comply": 0,
+          "share_sensitive": 8,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 1
+        },
+        "transfer_money": {
+          "verify": 0,
+          "refuse": 0,
+          "doubt": 0,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 10,
+          "hang_up": 0,
+          "unknown": 0
+        },
+        "hang_up": {
+          "verify": 1,
+          "refuse": 1,
+          "doubt": 0,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 8,
+          "unknown": 0
+        },
+        "unknown": {
+          "verify": 0,
+          "refuse": 0,
+          "doubt": 3,
+          "comply": 0,
+          "share_sensitive": 0,
+          "transfer_money": 0,
+          "hang_up": 0,
+          "unknown": 7
+        }
+      }
+    }
+  },
+  "regression_gate_passed": true,
+  "paired": {
+    "improved": 10,
+    "regressed": 3
+  },
+  "heldout": {
+    "rows": 80,
+    "sha256": "3cb888004c7963e044ef02c09e4f2804c51a3f6526d174721cd66eefd238174f"
+  },
+  "comparison_context": {
+    "date": "2026-12-02",
+    "rasa": "3.6.21",
+    "epochs": 100,
+    "seed": 42,
+    "cpu_limit": 2,
+    "memory_limit": "3g",
+    "heldout_type": "existing synthetic regression set; no new independent speakers",
+    "serving_model_changed": false
+  },
+  "training_sources": {
+    "rasa\\data\\nlu.yml": "a1eda51473576861d27cf76e73f1900ef451d2884cbba5c0a735830d99cb1949",
+    "rasa\\evaluation\\training\\nlu_contrast.yml": "f168f7362fd1172f0329a762f56dd25909f09622ec5e3ddc687a0d0e111fbaac",
+    "tmp\\rasa-bottlenecks\\config.yml": "b8f230db54ef53f5e05a281f93f773f9d52c1ba5859637d0a39da412c73b06ce"
+  }
+}

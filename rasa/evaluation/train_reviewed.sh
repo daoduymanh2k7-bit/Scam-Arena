@@ -34,8 +34,9 @@ sed '/epochs: 100/a\    random_seed: 42' "$evaluation_dir/../config.yml" > "$scr
 rasa train nlu --config "$scratch/config.yml" --nlu "$scratch/data/nlu.yml" --out "$scratch/baseline" --fixed-model-name baseline
 rasa train nlu --config "$scratch/config.yml" --nlu "$scratch/data" --out "$scratch/candidate" --fixed-model-name candidate
 python "$evaluation_dir/evaluate.py" --baseline "$scratch/baseline" --candidate "$scratch/candidate" \
-  --speaker-holdout "$batch/speaker_holdout.json" --candidate-training "$batch/reviewed_nlu.yml" > "$scratch/comparison.txt"
+  --speaker-holdout "$batch/speaker_holdout.json" --candidate-training "$batch/reviewed_nlu.yml" \
+  --output "$scratch/comparison.json" > "$scratch/comparison.txt"
 
 mkdir "$batch/results"
-cp "$scratch/baseline/baseline.tar.gz" "$scratch/candidate/candidate.tar.gz" "$scratch/comparison.txt" "$batch/results/"
+cp "$scratch/baseline/baseline.tar.gz" "$scratch/candidate/candidate.tar.gz" "$scratch/comparison.txt" "$scratch/comparison.json" "$batch/results/"
 cat "$batch/results/comparison.txt"

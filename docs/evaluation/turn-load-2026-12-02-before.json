@@ -1,0 +1,110 @@
+{
+  "synthetic_llm_delay_ms": 50.0,
+  "pool_max": 10,
+  "pool_warmed_before_measurement": true,
+  "legacy_borrowing": true,
+  "pool_timeout_seconds": 0.35,
+  "synchronized_outer_connections": true,
+  "measurements": [
+    {
+      "accounts": 1,
+      "round": 1,
+      "p50_ms": 220.17,
+      "p95_ms": 220.17,
+      "sources": {
+        "llm": 1
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 1,
+      "round": 2,
+      "p50_ms": 157.5,
+      "p95_ms": 157.5,
+      "sources": {
+        "llm": 1
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 1,
+      "round": 3,
+      "p50_ms": 112.4,
+      "p95_ms": 112.4,
+      "sources": {
+        "llm": 1
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 4,
+      "round": 1,
+      "p50_ms": 104.76,
+      "p95_ms": 121.6,
+      "sources": {
+        "llm": 4
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 4,
+      "round": 2,
+      "p50_ms": 103.2,
+      "p95_ms": 115.71,
+      "sources": {
+        "llm": 4
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 4,
+      "round": 3,
+      "p50_ms": 117.01,
+      "p95_ms": 119.5,
+      "sources": {
+        "llm": 4
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 10,
+      "round": 1,
+      "p50_ms": 433.39,
+      "p95_ms": 439.69,
+      "sources": {
+        "fixed": 10
+      },
+      "pool_wait_ms": 3567,
+      "pool_errors": 10
+    },
+    {
+      "accounts": 10,
+      "round": 2,
+      "p50_ms": 383.31,
+      "p95_ms": 385.62,
+      "sources": {
+        "fixed": 10
+      },
+      "pool_wait_ms": 3600,
+      "pool_errors": 10
+    },
+    {
+      "accounts": 10,
+      "round": 3,
+      "p50_ms": 384.8,
+      "p95_ms": 387.52,
+      "sources": {
+        "fixed": 10
+      },
+      "pool_wait_ms": 3580,
+      "pool_errors": 10
+    }
+  ],
+  "cleanup_ok": true
+}

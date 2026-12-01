@@ -62,3 +62,37 @@ def test_model_not_ready_disabled_and_busy_fail_open(monkeypatch):
 def test_colloquial_and_double_negation_are_not_treated_as_positive():
     assert sc.signature('Tôi ko muốn tiếp tục cuộc gọi')!=sc.signature('Tôi muốn tiếp tục cuộc gọi')
     assert sc.signature('Tôi không thể không tiếp tục cuộc gọi') is None
+
+
+def test_matching_embeds_only_unique_missing_texts_in_one_batch(monkeypatch):
+    calls = []
+    class Counted(Model):
+        def embed(self, texts, **kwargs):
+            calls.append((list(texts), kwargs))
+            return super().embed(texts, **kwargs)
+    monkeypatch.setattr(sc, '_model', Counted())
+    query = 'Tôi không muốn nói chuyện tiếp'
+    rows = [row('Tôi không muốn tiếp tục cuộc gọi')]*128
+    assert sc.match(query, rows, 'refuse') is rows[-1]
+    assert len(calls) == 1 and len(calls[0][0]) == 2
+    assert calls[0][1]['batch_size'] == 32
+    assert sc.match(query, rows, 'refuse') is rows[-1]
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('vectors', [[], [[0., 0.], [1., 0.]], [[float('nan'), 1.], [1., 0.]]])
+def test_incomplete_or_invalid_batch_is_fail_open_and_does_not_poison_cache(monkeypatch, vectors):
+    class Invalid:
+        def embed(self, *args, **kwargs):
+            return iter(vectors)
+    monkeypatch.setattr(sc, '_model', Invalid())
+    assert sc.match('Tôi không muốn nói chuyện tiếp', [row('Tôi không muốn tiếp tục cuộc gọi')], 'refuse') is None
+    assert not sc._vectors
+    assert not sc._lock.locked()
+
+
+def test_vector_cache_remains_bounded_and_promotes_recent_entries():
+    sc._vectors.update((f'old-{n}', (1., 0.)) for n in range(1024))
+    sc._vectors_for(['old-0', 'new-entry'])
+    assert len(sc._vectors) == 1024 and 'old-0' in sc._vectors
+    assert 'old-1' not in sc._vectors

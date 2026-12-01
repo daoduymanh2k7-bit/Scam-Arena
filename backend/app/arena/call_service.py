@@ -299,6 +299,7 @@ def submit_turn(session_id: UUID, user_text: str, elapsed_seconds: float | None,
             RequestedAction(session["requested_action"]),
             scenario_id=session["scenario_id"],
             caller_line=session["caller_line"],
+            rules_cursor=cursor,
         )
         intent = result.intent.value
         if (session['scenario_payload'].get('scenario_kind')=='benign' and session['requested_action']=='other'):
@@ -485,6 +486,7 @@ def submit_turn(session_id: UUID, user_text: str, elapsed_seconds: float | None,
                 scenario_id=session["scenario_id"], session_id=session_id,
                 target_node=target_node_id, intent=intent, user_text_masked=user_text_masked,
                 original_user_text=user_text, fixed_text=bot_text, is_reprompt=(target is None),
+                connection=connection,
                 context={**app_context(session.get("world_state")), "conversation_ending": False, "sample_line": bot_text, "intent": intent, "player_text": user_text_masked,
                          "caller_line": caller_line, "case_facts": session["case_parameters"],
                          "available_messages": available_messages, "phone_ui": session["interaction_mode"] == "call",

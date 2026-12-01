@@ -1,5 +1,7 @@
 # Đánh giá Rasa NLU
 
+Cập nhật 02/12/2026: `evaluate.py --output PATH` ghi metric, confusion matrix, hash model/dataset và regression gate ra JSON; `train_reviewed.sh` tự lưu `results/comparison.json`. Gate chỉ kiểm tra hồi quy, không tự phát hành model. Lần train đối chứng cùng seed mới nhất tái hiện 54/80 → 61/80 khi thêm tập contrast, nhưng vẫn giữ model phục vụ vì chưa có holdout người nói mới. Xem [kết quả và giới hạn](../../docs/BOTTLENECK_RESULTS.md#p1-nhận-diện-và-đánh-giá-rasa).
+
 `heldout.tsv` có 80 câu tiếng Việt mô phỏng, 10 câu cho mỗi nhãn. Trong mỗi nhóm có 7 câu hội thoại và 3 câu mô phỏng văn bản có thể đến từ nhận dạng giọng nói, chẳng hạn thiếu dấu. Các nhãn được đặt trước khi chạy model. Bộ này chưa có bản thu từ micro hay nhãn do người đánh giá độc lập xác nhận.
 
 `evaluate.py` từ chối câu bị trùng trong bộ đánh giá hoặc với bất kỳ câu nào trong `rasa/data`, kể cả sau khi bỏ dấu và dấu câu. Kiểm tra này không phát hiện mọi câu diễn đạt tương đương. Các câu thử nằm ngoài thư mục huấn luyện.

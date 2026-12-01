@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -127,9 +128,15 @@ def reclassify_unknown(*, context: dict) -> Intent | None:
                 and not isinstance(value.get("confidence"), bool)
                 and isinstance(value.get("confidence"), (int, float))
                 and 0 <= value["confidence"] <= 1)[0]))
+    deadline = time.monotonic() + timeout
     for provider, call in providers:
+        remaining = deadline - time.monotonic()
+        if remaining < 0.1:
+            break
         try:
-            result = call(context, timeout)
+            result = call(context, remaining)
+            if time.monotonic() >= deadline:
+                break
             label = result.get("intent")
             confidence = result.get("confidence")
             if not isinstance(label, str) or label not in SAFE_OVERRIDES | {"unknown"}:

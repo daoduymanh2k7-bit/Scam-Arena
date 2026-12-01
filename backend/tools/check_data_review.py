@@ -143,7 +143,7 @@ def run():
             with patch.object(bot,'request_review',side_effect=fake):bot.run_review(replacement,2)
             from rasa.evaluation.dataset_workflow import collect
             with TemporaryDirectory() as tmp:
-                collect(Path(tmp));review=json.loads((Path(tmp)/'review.json').read_text())
+                collect(Path(tmp));review=json.loads((Path(tmp)/'review.json').read_text(encoding='utf-8'))
                 assert any(row['text']=='Tôi không tham gia chương trình đó.' and row['intent']=='doubt' for row in review['rows'])
             with pool.connection() as c:c.execute('UPDATE app_users SET is_locked=true WHERE user_id=%s',(actor['user_id'],))
             assert client.get('/api/admin/data-review').status_code==401

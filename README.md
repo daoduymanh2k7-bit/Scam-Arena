@@ -24,7 +24,7 @@ Scam Arena là ứng dụng luyện phản xạ nhận biết và xử lý các 
 
 ## Tính năng
 
-- Ba kịch bản mẫu: giả nhân viên ngân hàng, giả trúng thưởng và giả công an điều tra.
+- Năm file kịch bản nguồn: giả nhân viên ngân hàng, giả trúng thưởng, giả công an và cặp giao hàng bình thường/giả mạo. Kho luyện tập còn được seed từ `backend/app/arena/practice_catalog.py`.
 - Mỗi tình huống có 12 biến thể lời mở đầu để tránh lặp câu giống hệt qua các phiên. Câu đã chọn được lưu theo phiên.
 - Nhắn tin và giao diện cuộc gọi dùng chung kịch bản, tài khoản, PostgreSQL, lịch sử và kho câu thoại. Giao diện cuộc gọi hiện là mô phỏng; không thực hiện cuộc gọi điện thoại thật.
 - Nhập câu trả lời bằng bàn phím hoặc ghi âm. Whisper nhận dạng tiếng Việt; Piper đọc lời thoại bằng tiếng Việt.
@@ -135,26 +135,25 @@ Compose tự đọc `.env` ở thư mục gốc. Các giá trị mặc định d
 | `POSTGRES_DB` | `scam_arena` | Tên database PostgreSQL. |
 | `POSTGRES_USER` | `scam_arena` | Tài khoản database. |
 | `POSTGRES_PASSWORD` | `scam_arena_local_dev` | Mật khẩu database; hãy đổi thành chuỗi mạnh, URL-safe. |
-| `LINE_LLM_ENABLED` | `false` trong Compose | Bật sinh lời thoại và phân loại lại `unknown` khi là `true` hoặc `1`. |
+| `LINE_LLM_ENABLED` | `true` trong `.env.example`; `false` nếu Compose không nhận giá trị | Bật sinh lời thoại và phân loại lại `unknown` khi là `true` hoặc `1`; vẫn cần key provider. |
 | `GEMINI_API_KEY` | rỗng | Key Gemini; provider ưu tiên đầu tiên. |
 | `GEMINI_MODEL` | `gemini-2.5-flash` | Model Gemini. |
 | `GROQ_API_KEY` | rỗng | Key Groq; provider dự phòng sau Gemini. |
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | Model Groq. |
 | `XAPIKEY_BASE_URL` | `https://api.x-apikey.com/v1` | Gateway X-APIKEY. |
 | `XAPIKEY_CALL_API_KEY` | rỗng | Key dự phòng trả phí cho cuộc gọi. |
-| `XAPIKEY_CALL_MODEL` | `gpt-6.1-sol` | Model X-APIKEY cho cuộc gọi. |
+| `XAPIKEY_CALL_MODEL` | `gpt-6.2-sol` trong Compose | Model X-APIKEY cho cuộc gọi. |
 | `XAPIKEY_MESSAGE_API_KEY` | rỗng | Key dự phòng trả phí cho nhắn tin. |
 | `XAPIKEY_MESSAGE_MODEL` | `gpt-6-luna` | Model X-APIKEY cho nhắn tin. |
-| `XAPIKEY_CALL_FALLBACK_MODELS` | `gpt-6.2-sol,deepseek-v4.1-flash-1017,gpt-6-luna` | Model dự phòng theo thứ tự cho cuộc gọi; để rỗng để tắt. |
+| `XAPIKEY_CALL_FALLBACK_MODELS` | `gpt-6.1-sol,deepseek-v4.1-flash-1017,gpt-6-luna` | Model dự phòng theo thứ tự cho cuộc gọi. |
 | `XAPIKEY_MESSAGE_FALLBACK_MODELS` | `gpt-6.1-sol,gpt-6.2-sol,deepseek-v4.1-flash-1017` | Model dự phòng nhắn tin và bot rà soát; dùng key nhắn tin. |
 | `XAPIKEY_MODEL_TIMEOUT_SECONDS` | `6` | Thời gian chờ mạng cho một lần thử model. |
 | `XAPIKEY_TIMEOUT_SECONDS` | `15` | Ngân sách chung cho chuỗi model X-APIKEY; tác vụ có timeout ngắn hơn sẽ dùng mức ngắn hơn. |
 | `OPENROUTER_API_KEY` | rỗng | Key OpenRouter; provider dự phòng sau Groq. |
 | `OPENROUTER_MODEL` | `openrouter/free` | Model OpenRouter. |
-| `LINE_LLM_TIMEOUT_SECONDS` | `3` | Timeout cho mỗi yêu cầu LLM. |
-| `LINE_POOL_SIZE` | `5` | Số câu tối thiểu trong kho cho mỗi nhóm cache trước khi ngừng gọi LLM. |
-| `LINE_PROMPT_VERSION` | `v2` | Phiên bản prompt, đồng thời tách các nhóm cache theo prompt. |
-| `STT_PROVIDER` | `faster_whisper` | Chọn `deepgram` cho nhận diện cloud tiếng Việt; `faster_whisper` là dự phòng local. Xem `docs/DEEPGRAM_SETUP.md`. |
+| `LINE_LLM_TIMEOUT_SECONDS` | `3` | Ngân sách dùng chung cho chuỗi provider của mỗi lần sinh thoại hoặc phân loại lại; nguồn dự phòng chỉ dùng thời gian còn lại. |
+| `LINE_PROMPT_VERSION` | `v3` | Phiên bản prompt, đồng thời tách các nhóm cache theo prompt. |
+| `STT_PROVIDER` | `faster_whisper` | Chọn `deepgram` cho nhận diện cloud tiếng Việt; muốn quay lại local cần đổi cấu hình sang `faster_whisper`, không tự chuyển provider. Xem `docs/DEEPGRAM_SETUP.md`. |
 | `WHISPER_COMPUTE_TYPE` | `int8` | Lượng tử hóa của Faster-Whisper trên CPU. |
 | `WHISPER_MODEL` | `base` | Model đa ngôn ngữ của Faster-Whisper. |
 | `RASA_NLU_TIMEOUT_SECONDS` | `2` | Timeout gọi dịch vụ Rasa nội bộ. |
@@ -201,23 +200,23 @@ Chọn chế độ **Cuộc gọi** hoặc **Nhắn tin** trên giao diện. Hai
 
 LLM chỉ viết câu phản hồi cho node đã được hệ thống chọn. Nó không tự chọn nhánh, không tự tính điểm và không kết thúc phiên. Lời mở đầu dùng các biến thể cố định trong `data/opening_line_variants.json`; node kết thúc cũng dùng lời cố định.
 
-Khi `LINE_LLM_ENABLED=true`, backend thử lần lượt Gemini → Groq → OpenRouter → X-APIKEY theo các key được cấu hình. X-APIKEY chọn key và model tương ứng chế độ cuộc gọi hoặc nhắn tin, dùng cho sinh lời thoại, tạo lại câu và phân loại lại ý định chưa rõ. Câu hợp lệ được lưu cùng cache PostgreSQL, ngữ cảnh intent và node; các lượt sau tái sử dụng cache. `LINE_POOL_SIZE` đặt ngưỡng số biến thể trong cùng nhóm trước khi ngừng yêu cầu câu mới. Tương tác thích/thử lại làm tăng/giảm `preference_score` để ảnh hưởng thứ tự chọn câu trong kho.
+Khi `LINE_LLM_ENABLED=true`, backend thử lần lượt Gemini → Groq → OpenRouter → X-APIKEY theo các key được cấu hình và thời gian còn lại. Mỗi provider được thử một lần trong cùng chuỗi; gateway có thể thử các model dự phòng bên trong ngân sách đó. X-APIKEY chọn key và model tương ứng chế độ cuộc gọi hoặc nhắn tin. Câu hợp lệ được lưu vào `dialogue_lines` ở trạng thái chờ đánh giá; chỉ các câu đủ điều kiện ngữ cảnh và đánh giá mới được tái sử dụng. Xem [điều kiện cache](docs/semantic-cache-and-user-sync.md). Thích/tạo lại điều chỉnh `preference_score`, không tự cấp quyền tái sử dụng câu.
 
-Mỗi nhà cung cấp có timeout riêng. Khi các nguồn trước gặp lỗi, tổng thời gian chờ có thể cộng dồn tới X-APIKEY. Yêu cầu sinh hoặc phân loại trong lượt chơi chạy khi khóa hàng của phiên đang được giữ. Pre-warm mặc định dùng cấu hình X-APIKEY nhắn tin nếu cần tới nguồn trả phí. Hai chế độ cùng dùng kho câu thoại.
+`LINE_LLM_TIMEOUT_SECONDS` áp dụng riêng cho mỗi lần sinh thoại và mỗi lần phân loại lại, không phải toàn bộ lượt chơi. Kết quả trả về sau ngân sách bị bỏ qua; hết ngân sách thì không thử thêm provider. Timeout của `urllib` áp dụng cho thao tác mạng, nên đây chưa phải bảo đảm cứng về tổng thời gian thực. Một lượt `unknown` có thể cần cả phân loại lại lẫn sinh thoại; tạo lại câu có tối đa hai lần sinh. Các thao tác này vẫn chạy khi khóa hàng phiên đang được giữ. Hai chế độ dùng chung bảng câu thoại nhưng khóa cache có phân biệt ngữ cảnh và chế độ.
 
 Khi bộ nhận diện trả `unknown`, backend có thể hỏi các provider theo cùng thứ tự. Chỉ những nhãn an toàn có độ tin cậy đủ cao mới được dùng thay nhãn ban đầu; nhãn mới được đưa vào bước chọn transition và tính điểm. Phân loại lại không thể gán nhãn `share_sensitive` hoặc `transfer_money`; các hành vi đó phải được xác nhận bằng luật an toàn. Nếu LLM tắt, hết quota, timeout hoặc lỗi, hệ thống tiếp tục bằng kết quả luật hiện có.
 
-Đầu vào gửi cho LLM dùng nội dung đã che số dài và email. Câu sinh ra được kiểm tra trước khi lưu. Nếu LLM không sẵn sàng, câu cố định được dùng để luồng chơi tiếp tục. Sinh câu LLM có thể làm lượt chơi chậm hơn tới timeout cấu hình cho mỗi lần thử provider.
+Đầu vào gửi cho LLM dùng nội dung đã che số dài và email. Câu sinh ra được kiểm tra trước khi lưu. Nếu LLM không sẵn sàng hoặc hết ngân sách, hệ thống dùng câu cố định hoặc cache đủ điều kiện để luồng chơi tiếp tục.
 
 ### Tiền tạo câu thoại cache
 
-Khi app đang chạy và LLM đã cấu hình, có thể tiền tạo kho cho một tình huống:
+`prewarm_lines` đã ngừng hoạt động vì câu tạo sẵn không có đầy đủ khóa ngữ cảnh/hồ sơ đánh giá của phiên chơi. Lệnh cũ báo lỗi trước khi truy cập DB/API, không tiêu quota. Có thể xem giải thích bằng:
 
 ```powershell
-docker compose exec scam-arena python -m app.arena.prewarm_lines --scenario bank
+docker compose exec scam-arena python -m app.arena.prewarm_lines --help
 ```
 
-Thay `bank` bằng `lottery` hoặc `police`. Có thể giới hạn số câu tạo trong một kho bằng `--per-pool N`. Việc này gọi API provider và có thể tiêu tốn quota/chi phí. Câu mở đầu được seed riêng, không cần prewarm.
+`LINE_POOL_SIZE` không còn dùng; có thể xóa khỏi `.env` cũ. Câu LLM được tạo trong ngữ cảnh thực, lưu chờ đánh giá rồi mới đủ điều kiện tái sử dụng. Câu mở đầu và cache TTS vẫn được chuẩn bị theo cơ chế riêng. Xem [kết quả tối ưu](docs/BOTTLENECK_RESULTS.md).
 
 ## Nhận diện ý định và chấm điểm
 
@@ -241,7 +240,7 @@ Các bảng chính:
 - `data_review_items`: hàng đợi duyệt chung, gồm câu cần gán intent và đề xuất của bot.
 - `intent_review_candidates`: view tương thích đọc/ghi vào hàng đợi chung, không phải bảng lưu dữ liệu riêng.
 
-Migration và seed được chạy idempotent khi ứng dụng khởi động. Các node, metadata và transition của kịch bản đã published được đồng bộ từ `data/scenarios/*.json` mỗi lần khởi động; vì vậy sửa diễn biến trong các file này sẽ cập nhật nhánh đang chạy. Câu thoại cố định đã có trong database không bị ghi đè; các câu thoại mới được thêm nếu còn thiếu. Phrase rules và 12 câu mở đầu mỗi tình huống được nạp idempotent từ `data/intent_phrases.json` và `data/opening_line_variants.json`.
+Migration và seed được chạy idempotent khi ứng dụng khởi động. Kịch bản đã phát hành có phiên bản bất biến trong `scenario_versions`; mỗi phiên chơi giữ nguyên phiên bản lúc bắt đầu. Bộ seed được theo dõi bằng `practice_bundle_versions`: sửa JSON rồi restart không bảo đảm cập nhật kịch bản đã seed. Muốn đổi nội dung đang dùng, đi qua quy trình duyệt/phát hành hiện có; cập nhật bộ seed cần revision riêng và kiểm thử. Nội dung admin hoặc bot đã phát hành được bảo vệ khỏi seed ghi đè. Phrase rules và lời mở đầu ban đầu được nạp từ các file JSON tương ứng.
 
 Sao lưu database ra file SQL:
 
@@ -261,7 +260,7 @@ Xem thêm lệnh SQL và mô tả schema trong [`docs/POSTGRESQL.md`](docs/POSTG
 
 ## Sơ đồ kịch bản
 
-Sơ đồ HTML được tạo tự động khi app khởi động. Có thể tạo lại thủ công bằng Python 3.11+:
+Sơ đồ HTML được tạo tự động từ các file JSON nguồn khi app khởi động; không bao gồm toàn bộ kho luyện tập/phiên bản trong DB. Dùng sơ đồ admin để xem nội dung đang phát hành. Có thể tạo lại sơ đồ nguồn thủ công bằng Python 3.11+:
 
 ```powershell
 python backend/app/scenario_visualizer.py
@@ -274,11 +273,12 @@ Mở `frontend/static/scenario-map.html` trong trình duyệt hoặc vào `http:
 Nếu đã cài `requirements-dev.txt`, chạy test backend bằng:
 
 ```powershell
-$env:PYTHONPATH = "backend"
-python -m pytest backend/tests -q
+$env:PYTHONPATH = ".;backend;rasa/evaluation"
+python -m pytest backend/tests rasa/evaluation/test_dataset_workflow.py -q
+node --test frontend/tests/*.test.cjs
 ```
 
-Một số test cần mock dịch vụ ngoài để không gọi mạng hoặc tiêu quota. Để chỉ kiểm tra parser Python:
+Các test trên dùng mock cho dịch vụ ngoài. Kiểm tra PostgreSQL dùng DB thử độc lập, xem [ma trận kiểm tra](docs/CODEBASE_REVIEW.md#kiểm-tra-và-giới-hạn). Để chỉ kiểm tra parser Python:
 
 ```powershell
 python -m compileall backend/app
@@ -295,7 +295,7 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python -m piper.download_voices vi_VN-vais1000-medium --download-dir voices
-$env:PYTHONPATH = "backend"
+$env:PYTHONPATH = ".;backend"
 $env:DATABASE_URL = "postgresql://scam_arena:scam_arena_local_dev@localhost:5433/scam_arena"
 python -m uvicorn app.main:app --app-dir backend --reload
 ```
@@ -337,7 +337,7 @@ Khi public, tất cả người dùng dùng chung database và kho câu thoại.
 - Piper cần file voice trong `voices/`; nếu chưa tải voice, nhập bàn phím vẫn dùng được nhưng TTS không hoạt động.
 - Rasa chạy trong container riêng; build đầu tải image lớn và train model. Các câu huấn luyện chưa phải kết quả đánh giá độ chính xác production.
 - Tài khoản chưa có xác minh email hoặc tự khôi phục mật khẩu. Quên mật khẩu cần quản trị viên xử lý.
-- Các biến thể lời mở đầu và câu thoại cố định đã có được lưu trong PostgreSQL; thêm biến thể mới vào JSON sẽ nạp câu còn thiếu khi ứng dụng khởi động, không xóa các câu cũ.
+- Các biến thể lời mở đầu và câu thoại cố định thuộc phiên bản kịch bản trong PostgreSQL. Thay JSON không tự cập nhật bộ seed đã áp dụng; dùng quy trình phát hành hoặc revision bộ seed có kiểm thử.
 - Đây là bản thực hành; không dùng dữ liệu cá nhân thật, OTP thật, thông tin tài khoản thật hoặc nội dung liên hệ tổ chức thật trong kịch bản.
 
 ## Tài liệu bổ sung
@@ -345,6 +345,7 @@ Khi public, tất cả người dùng dùng chung database và kho câu thoại.
 - [So sánh engine và lựa chọn mặc định](docs/STT_ENGINE_COMPARISON.md)
 - [Tự động triển khai VPS bằng GitHub Actions](docs/GITHUB_ACTIONS_DEPLOY.md)
 - [Schema PostgreSQL](docs/POSTGRESQL.md)
+- [Rà soát codebase và kế hoạch tối ưu](docs/CODEBASE_REVIEW.md)
 - [Schema kịch bản](docs/SCENARIO_SCHEMA.md)
 - [Thiết kế và nhãn nhận diện intent](docs/INTENT_DETECTION.md)
 - [JSON Schema kịch bản](docs/scenario.schema.json)
@@ -374,7 +375,7 @@ Migration `compact_schema.install` chuyển hàng đợi intent cũ vào `data_r
 
 Nếu cần quay về code cũ sau migration, dừng ứng dụng và khôi phục database từ bản dump trước migration cùng với phiên bản code tương ứng; chỉ đổi code về bản cũ là chưa đủ vì schema hàng đợi đã đổi sang view. Dữ liệu phát sinh sau thời điểm backup phải được lưu riêng trước khi khôi phục.
 
-Bước tinh gọn tiếp theo chuyển `conversation_memories` và `practice_judgements` vào các cột `memory_*` / đánh giá của `call_sessions`. Cơ chế so sánh phiên bản/thời gian của bản tóm tắt vẫn ngăn kết quả LLM cũ ghi đè sau khi tạo lại câu trả lời. Bản nháp và hồ sơ chờ duyệt dùng chung `scenario_documents`; khóa gồm loại tài liệu và ID để giữ được cả hai tài liệu cũ có cùng ID. Bản nháp vẫn riêng theo tài khoản, có revision chống ghi đè; hồ sơ gửi duyệt là bản chụp độc lập. Các tên cũ được giữ bằng view để truy vấn thống kê/lịch sử không đổi. Schema mới có 19 bảng vật lý; các view tương thích không lưu thêm bản sao dữ liệu. Chạy thêm `python backend/tools/check_consolidated_state.py` để kiểm tra dữ liệu cũ không rỗng, ID trùng, bộ nhớ và bản nháp.
+Bước tinh gọn tiếp theo chuyển `conversation_memories` và `practice_judgements` vào các cột `memory_*` / đánh giá của `call_sessions`. Cơ chế so sánh phiên bản/thời gian của bản tóm tắt vẫn ngăn kết quả LLM cũ ghi đè sau khi tạo lại câu trả lời. Bản nháp và hồ sơ chờ duyệt dùng chung `scenario_documents`; khóa gồm loại tài liệu và ID để giữ được cả hai tài liệu cũ có cùng ID. Bản nháp vẫn riêng theo tài khoản, có revision chống ghi đè; hồ sơ gửi duyệt là bản chụp độc lập. Các tên cũ được giữ bằng view để truy vấn thống kê/lịch sử không đổi. Schema hiện tại có 20 bảng vật lý; các view tương thích không lưu thêm bản sao dữ liệu. Chạy thêm `python backend/tools/check_consolidated_state.py` để kiểm tra dữ liệu cũ không rỗng, ID trùng, bộ nhớ và bản nháp.
 
 Các bước PostgreSQL trong GitHub Actions cần `PYTHONPATH=.:backend` để tìm cả `app` và namespace `rasa.evaluation` tại gốc repository, giống image Docker (`/app/backend:/app`). Nếu chỉ đặt `backend`, việc quét bot có thể thất bại trước khi gọi LLM.
 

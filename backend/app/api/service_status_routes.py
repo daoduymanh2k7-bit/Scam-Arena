@@ -30,9 +30,10 @@ def probe_llm(mode):
         if not lines.validate_line(text,context['player_text'],context):raise ValueError('invalid_response')
         used=context.get('_generated_model',model)
         ms=round((time.monotonic()-start)*1000)
-        primary=settings(mode)[1] if settings(mode)[0] else next((os.getenv(variable,default) for key,variable,default in [
+        primary=next((os.getenv(variable,default) for key,variable,default in [
             ('GEMINI_API_KEY','GEMINI_MODEL','gemini-2.5-flash'),('GROQ_API_KEY','GROQ_MODEL','openai/gpt-oss-20b'),
-            ('OPENROUTER_API_KEY','OPENROUTER_MODEL','openrouter/free')] if os.getenv(key,'').strip()),None)
+            ('OPENROUTER_API_KEY','OPENROUTER_MODEL','openrouter/free')] if os.getenv(key,'').strip()),
+            settings(mode)[1] if settings(mode)[0] else None)
         fallback=used!=primary
         reasons=[]
         if fallback:reasons.append('Tạo câu trả lời thành công bằng dịch vụ/model dự phòng.')

@@ -227,6 +227,7 @@ def detect_intent(
     *,
     scenario_id: int | None = None,
     caller_line: str | None = None,
+    rules_cursor=None,
 ) -> IntentResult:
     """Return one primary intent for a Vietnamese response.
 
@@ -312,11 +313,14 @@ def detect_intent(
     regex_text = _normalize(text)
     hits: list[tuple[dict[str, object], re.Match[str], str]] = []
     ambiguous_negation = False
-    for rule in get_active_intent_rules(scenario_id):
+    rules = (get_active_intent_rules(scenario_id, cursor=rules_cursor)
+             if rules_cursor is not None else get_active_intent_rules(scenario_id))
+    for rule in rules:
         try:
             if rule["match_type"] == "contains":
                 phrase = rule["phrase_norm"] or normalize_phrase(rule["phrase"])
-                match = re.search(re.escape(phrase), folded_text)
+                # Match complete normalized words, not e.g. "ok" inside "booking".
+                match = re.search(r'(?<!\w)' + re.escape(phrase) + r'(?!\w)', folded_text) if phrase else None
                 match_text = folded_text
             else:
                 match = re.search(rule["phrase"], regex_text, flags=re.IGNORECASE)
@@ -336,9 +340,3 @@ def detect_intent(
         return _result(Intent(rule["intent"]), f"database_phrase:{rule['id']}", match, match_text)
 
     return IntentResult(Intent.UNKNOWN, evidence=normalized[:100])
-
-
-def is_refusal(text: str) -> bool:
-    """Legacy helper kept for callers outside the new branching engine."""
-    lowered = text.casefold()
-    return any(keyword in lowered for keyword in ("không", "từ chối", "tổng đài", "gặp trực tiếp", "không cung cấp", "báo công an"))

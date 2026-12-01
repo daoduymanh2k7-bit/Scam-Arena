@@ -87,21 +87,34 @@ def test_default_selects_faster_whisper(monkeypatch):
         selected.assert_called_once_with(b"audio")
 
 
-def test_faster_normalizes_audio_and_removes_temporary_file():
-    paths = []
+def test_faster_normalizes_audio_in_memory_and_closes_stream():
+    streams = []
 
-    def decode(path, **kwargs):
-        from pathlib import Path
-
-        paths.append(Path(path))
-        with wave.open(path) as wav:
+    def decode(stream, **kwargs):
+        assert isinstance(stream, io.BytesIO)
+        streams.append(stream)
+        with wave.open(stream) as wav:
             assert (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) == (16000, 1, 2)
         assert kwargs["language"] == "vi"
         return iter([SimpleNamespace(text="Tôi không chuyển tiền.")]), None
 
     with patch.object(transcription, "_get_model", return_value=SimpleNamespace(transcribe=decode)):
         assert transcription._faster_whisper(wav_bytes(48000, 2)) == "Tôi không chuyển tiền."
-    assert paths and not paths[0].exists()
+    assert streams and streams[0].closed
+
+
+def test_in_memory_audio_is_closed_if_lazy_decoder_fails():
+    streams = []
+    def decode(stream, **kwargs):
+        streams.append(stream)
+        def segments():
+            raise RuntimeError('decoder failed')
+            yield
+        return segments(), None
+    with patch.object(transcription, '_get_model', return_value=SimpleNamespace(transcribe=decode)):
+        with pytest.raises(RuntimeError, match='decoder failed'):
+            transcription._faster_whisper(wav_bytes())
+    assert streams[0].closed
 
 
 def test_warmup_only_loads_selected_engine_and_respects_inference(monkeypatch):

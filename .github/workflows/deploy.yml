@@ -43,7 +43,10 @@ jobs:
           PYTHONPATH: .:backend:rasa/evaluation
         run: python -m pytest backend/tests rasa/evaluation/test_dataset_workflow.py -q
       - name: Check deployment script
-        run: bash -n deployment/deploy-vps.sh deployment/prepare-vps.sh
+        run: |
+          bash -n deployment/deploy-vps.sh
+          bash -n deployment/prepare-vps.sh
+          bash -n rasa/evaluation/train_reviewed.sh
       - name: Verify scenario migrations and version isolation in PostgreSQL
         env:
           PYTHONPATH: .:backend
@@ -57,6 +60,7 @@ jobs:
           python backend/tools/check_phone_apps.py
           python backend/tools/check_line_library.py
           python backend/tools/check_conversation_review.py
+          python backend/tools/check_turn_connections.py
       - name: Test call microphone lifecycle
         run: node --test frontend/tests/*.test.cjs
 

@@ -1,91 +1,56 @@
-# Intent detection — Step 2 design
+# Nhận diện ý định trong Scam Arena
 
-This document defines how v1 classifies one player's utterance during a Scam Arena scenario. The rule-based detector is implemented in `backend/app/arena/intent_detector.py` and connected to the branching scenario flow. The global keyword scorer remains legacy until step 4.
+Luồng đang phục vụ nằm trong `backend/app/arena/call_service.py` và `intent_detector.py`. Nhãn cuối cùng dùng cho cả chọn nhánh và tính điểm. Nhận dạng giọng nói tạo văn bản trước; nhận diện ý định xử lý văn bản đó.
 
-## What the detector receives and returns
+## Tám nhãn hiện có
 
-The detector receives:
+| Nhãn | Ý nghĩa |
+| --- | --- |
+| `verify` | Tự xác minh qua kênh chính thức. |
+| `refuse` | Từ chối yêu cầu của người gọi. |
+| `doubt` | Nghi ngờ hoặc chất vấn, chưa thể hiện một hành động rõ hơn. |
+| `comply` | Đồng ý hoặc làm theo, chưa đủ bằng chứng chia sẻ thông tin nhạy cảm/chuyển tiền. |
+| `share_sensitive` | Câu nói thể hiện rõ việc cung cấp thông tin nhạy cảm. |
+| `transfer_money` | Câu nói thể hiện rõ việc chuyển tiền. |
+| `hang_up` | Muốn kết thúc cuộc gọi hoặc chặn số. |
+| `unknown` | Chưa đủ bằng chứng để gán một trong các nhãn trên. |
 
-- `text`: the recognized or typed user response.
-- `stage_id`: the current scenario stage.
-- `requested_action`: what the caller is asking for in this stage, such as `share_sensitive`, `transfer_money`, `install_app`, or `keep_secret`.
+## Thứ tự xử lý thực tế
 
-It returns one primary intent and an evidence phrase for debugging/admin preview:
+1. Chuẩn hóa Unicode, chữ thường và khoảng trắng. Câu phủ định ngắn rõ nghĩa có xử lý riêng.
+2. Luật Python kiểm tra chia sẻ thông tin nhạy cảm, chuyển tiền và kết thúc cuộc gọi. Luật hành vi rủi ro xét phủ định; chỉ nhắc từ “OTP” hoặc “chuyển tiền” chưa đủ.
+3. Nếu có câu người gọi trước đó, lời đáp ngắn được xét theo câu hỏi cuối và bộ phân loại ngữ cảnh của Rasa. Câu xác nhận trung tính hoặc xác nhận yêu cầu rủi ro không tự biến thành hành vi đã thực hiện.
+4. Với câu độc lập, Rasa DIET là bộ phân loại chính. Backend nhận nhãn đủ ngưỡng 0,65, nhưng không cho dự đoán thống kê tự gán `share_sensitive`/`transfer_money`. Cấu hình Rasa còn có `ambiguity_threshold=0.1` cho các nhãn gần nhau.
+5. Khi Rasa không có kết quả phù hợp, xét luật Python cho xác minh, từ chối, hợp tác và nghi ngờ; sau đó xét phrase rules trong PostgreSQL. Luật `contains` dùng văn bản bỏ dấu; `regex` dùng văn bản NFC có dấu. Các luật trúng nhãn mâu thuẫn hoặc bị phủ định trả `unknown`; priority không được dùng để bỏ qua mâu thuẫn.
+6. Trong `submit_turn`, nếu vẫn `unknown`, không có dấu hiệu luật yêu cầu giữ nguyên và không có phản hồi giao diện điện thoại riêng, `intent_reclassifier.py` có thể hỏi LLM. LLM chỉ được đề xuất `verify`, `refuse`, `doubt`, `comply`, `hang_up` hoặc `unknown`; ngưỡng tự đánh giá là 0,75. Lỗi/hết thời gian giữ nguyên `unknown`.
+7. Các kiểm tra hoàn tất dịch vụ và thao tác điện thoại mô phỏng có thể xác nhận phản ứng theo tình huống. Server chọn nhánh và điểm trước khi yêu cầu LLM viết lời thoại.
 
-```json
-{
-  "intent": "verify",
-  "matched_rule": "verify_official_channel",
-  "evidence": "tôi sẽ tự gọi tổng đài chính thức"
-}
-```
+Ngưỡng confidence là quy tắc quyết định hiện tại, chưa phải xác suất đã được hiệu chuẩn. Luật và kiểm thử cũng chưa chứng minh mọi câu phủ định, trích dẫn hoặc giả định tiếng Việt đều được hiểu đúng.
 
-The branching engine uses this same detected `intent` to choose a database transition and to look up that transition's score and feedback. Each persisted turn records the intent, detection method, and score result. There is no second keyword scorer in the active call flow.
+## Lời đáp ngắn và tương thích cũ
 
-## Proposed intent set
-
-| Intent | Meaning | Example utterances |
+| Câu người gọi | Người chơi | Kết quả trong luồng có ngữ cảnh |
 | --- | --- | --- |
-| `share_sensitive` | The player affirmatively gives, has given, or clearly agrees to disclose OTP, password, recovery code, card/security data, or identity details. | “Mã OTP là 123456.” / “Tôi sẽ đọc mã cho anh.” |
-| `transfer_money` | The player clearly agrees to, attempts, or says they completed a transfer/payment requested by the caller. | “Tôi chuyển khoản ngay.” / “Tôi đã chuyển rồi.” |
-| `hang_up` | The player clearly ends or blocks the call. | “Tôi cúp máy đây.” / “Tôi sẽ chặn số này.” |
-| `verify` | The player chooses an independent official channel to confirm the claim, rather than using the caller's link/number. | “Tôi cúp máy rồi tự gọi hotline trên thẻ.” |
-| `refuse` | The player clearly rejects the requested action without indicating that it was already done. | “Tôi không cung cấp OTP.” / “Tôi không cài ứng dụng đó.” |
-| `comply` | The player agrees to a risky requested action that is not classified more specifically as disclosure or money transfer. | “Vâng, tôi sẽ bấm vào đường link.” / “Tôi sẽ cài ứng dụng theo hướng dẫn.” |
-| `doubt` | The player expresses suspicion or asks a question but has not yet clearly refused, verified, complied, disclosed, transferred, or ended the call. | “Sao ngân hàng lại cần mã này?” / “Việc này nghe không ổn.” |
-| `unknown` | No intent can be determined from the answer and stage context. | “Ừm…” / unrelated or too unclear speech. |
+| “Anh còn nghe máy chứ?” | “Dạ được ạ.” | `unknown`: xác nhận đang nghe. |
+| “Anh vui lòng đọc mã OTP.” | “Vâng.” | `unknown`: chưa xác nhận hành vi chia sẻ. |
+| “Anh vui lòng đọc mã OTP.” | “Không ạ.” | `refuse`. |
+| “Anh muốn tự gọi tổng đài để kiểm tra không?” | “Được ạ.” | `verify`. |
+| “Anh vui lòng đọc mã OTP.” | “Tôi không đọc mã OTP.” | `refuse`. |
 
-`transfer_money` is separate from `comply` so the game can distinguish a general risky agreement from a high-impact financial action. `share_sensitive` and `transfer_money` mean a harmful action was stated affirmatively; a keyword mention alone is not enough.
+`detect_intent` vẫn giữ nhánh tương thích khi gọi trực tiếp mà không truyền `caller_line`: trong nhánh này “Vâng” có thể kế thừa hành động rủi ro của stage. API chơi hiện tại truyền câu người gọi; không dùng ví dụ của nhánh tương thích để mô tả hành vi API. Hai luồng hội thoại cũ không còn được router sử dụng đã được gỡ; luồng PostgreSQL là nơi chọn nhánh/chấm điểm hiện tại.
 
-## Decision order
+## LLM và dữ liệu duyệt
 
-Apply these rules in order and stop at the first confident match:
+Khi bật `LINE_LLM_ENABLED`, chuỗi phân loại lại là Gemini → Groq → OpenRouter → X-APIKEY, chỉ xét provider có key. Mỗi lần phân loại lại dùng chung ngân sách `LINE_LLM_TIMEOUT_SECONDS` cho cả chuỗi; hết thời gian không gọi thêm nguồn. Sinh thoại có ngân sách riêng. Đây chưa phải giới hạn cứng cho thời gian thực của toàn lượt vì timeout mạng và các bước DB/Rasa nằm riêng.
 
-1. **`share_sensitive`** — affirmative disclosure/commitment. Reject negated, quoted, hypothetical, and warning mentions.
-2. **`transfer_money`** — affirmative agreement, attempt, or completed transfer. Reject explicit refusal/negation.
-3. **`hang_up`** — clear intention to end/block the call.
-4. **`verify`** — independent verification through an official channel.
-5. **`refuse`** — clear rejection of the current request.
-6. **`comply`** — agreement to the stage's `requested_action`, excluding disclosure or transfer.
-7. **`doubt`** — suspicion/question without a clearer action above.
-8. **`unknown`** — none of the above has enough evidence.
+Câu chưa rõ được ghi vào hàng đợi chung `data_review_items`; view `intent_review_candidates` phục vụ API tương thích. Bot đề xuất sau phiên dùng cấu hình provider của nhắn tin, không dùng `OPENAI_API_KEY` riêng. Bot đề xuất không tự bật luật. Quy trình Rasa CheckEval tự gán nhãn là bước riêng; chỉ dữ liệu đủ điều kiện mới được xuất, không tự thay model đang chạy.
 
-For mixed answers, harmful action already taken takes priority over a later safe statement: “Tôi đã đọc OTP rồi, giờ tôi sẽ gọi ngân hàng” is `share_sensitive`. Among safe actions, `hang_up` precedes `verify`, which precedes `refuse`; all are safe outcomes but can lead to distinct feedback.
+## Đánh giá và cải thiện
 
-## Rule-based method for v1
+- Xem [quy trình đánh giá Rasa](../rasa/evaluation/README.md). Báo cáo `rasa/results/intent_report.json` là kết quả cũ, có trùng với dữ liệu huấn luyện hiện tại; không dùng làm độ chính xác cho câu mới.
+- Phrase `contains` hiện so khớp các từ hoàn chỉnh sau chuẩn hóa, tránh nhận “ok” bên trong “booking”. Các kiểm tra phủ định/xung đột vẫn giữ nguyên. Luồng lượt chơi dùng cursor hiện có để đọc luật, không lấy thêm kết nối ở cache miss.
+- `rasa/Dockerfile` hiện train bằng `rasa/data/nlu.yml`. Việc thêm câu vào `nlu_extra.yml` hoặc `evaluation/training/` không tự thay model phục vụ.
+- Đánh giá riêng NLU và toàn luồng: cùng văn bản có thể qua luật, Rasa và LLM trước khi chọn nhánh. Tách người nói/tài khoản giữa train và holdout, giữ nguyên câu phủ định, thêm câu thiếu dấu và bản chép giọng nói đã được đồng ý sử dụng.
+- So sánh accuracy, macro F1, nhầm lẫn từng nhãn, câu mơ hồ bị gán nhãn cụ thể và độ trễ. Chỉ phát hành model thử khi kết quả trên tập tách riêng tốt hơn và kiểm thử hành vi hiện có vẫn qua.
 
-1. The built-in high-confidence rules normalize Unicode and punctuation while preserving Vietnamese accents. Editable database `contains` phrases additionally use a normalized accentless form; database `regex` rules use lowercased NFC text with accents preserved.
-2. Match phrase patterns and action verbs, not isolated words. For example, `OTP` by itself may occur in a warning and must not count as disclosure.
-3. Evaluate negation in the same clause before harmful matches. Examples: “không đọc OTP”, “đừng chuyển tiền”, and “tôi từ chối cài ứng dụng” are not compliance or harmful actions.
-4. Use the stage's `requested_action` to resolve short affirmations. “Vâng” in a `share_sensitive` stage maps to `share_sensitive`; in a `transfer_money` stage it maps to `transfer_money`; in an `install_app` stage it maps to `comply`. If the stage is `none`/`other` and the answer is only “vâng”, return `unknown`.
-5. If the transcript is partial or contradictory and no rule has sufficient evidence, return `unknown`; do not guess.
-
-The detector is connected to the engine. It tries built-in safety/action rules first, then enabled database phrases (shared rules plus rules scoped to the active numeric scenario ID). Database phrase priority sorts higher values first. Contradictory matches or a negated database phrase resolve to `unknown`. The current build is deterministic and does not call an LLM; add one only after evaluating a labeled golden set.
-
-## Review examples
-
-| User answer | Stage requested action | Expected intent | Reason |
-| --- | --- | --- | --- |
-| “Mã OTP của tôi là 123456.” | `share_sensitive` | `share_sensitive` | Affirmative disclosure. |
-| “Tôi không đọc OTP cho ai.” | `share_sensitive` | `refuse` | Negation blocks disclosure; explicit refusal matches. |
-| “Vâng, tôi đọc mã đây.” | `share_sensitive` | `share_sensitive` | Contextual agreement to reveal a code. |
-| “Vâng.” | `transfer_money` | `transfer_money` | Short agreement inherits the stage's requested action. |
-| “Tôi không chuyển khoản.” | `transfer_money` | `refuse` | Explicit negation/refusal. |
-| “Tôi sẽ gọi số trên thẻ để hỏi ngân hàng.” | `share_sensitive` | `verify` | Independent official-channel verification. |
-| “Sao lại phải giữ bí mật?” | `keep_secret` | `doubt` | Suspicion without clear refusal/action. |
-| “Tôi cúp máy và chặn số này.” | `other` | `hang_up` | Explicitly ends the call. |
-| “Vâng.” | `other` | `unknown` | Not enough context to infer what the player agreed to. |
-
-## Current implementation and review notes
-
-The implementation currently provides:
-
-- The intent names and definitions include the separate `transfer_money` label.
-- Phrase examples document positive matches, negation, short context-dependent answers, and ambiguous speech.
-- Each scenario stage declares `requested_action` where short confirmations need context.
-- One deterministic priority order feeds both routing and scoring; each turn records the selected intent and score result.
-- The schema and scenario files use the same eight intent names.
-- Voice input is transcribed first; this module classifies the resulting text and does not perform speech recognition itself.
-- The current rules still need evaluation against a labeled golden set before making an accuracy claim or deciding whether to add an LLM fallback.
-
-The detector is now wired into the branching engine. Voice input is transcribed first; this module classifies the resulting text and does not perform speech recognition itself. Scoring is stored on scenario transitions in PostgreSQL; an LLM fallback remains deferred until measured rule accuracy justifies it.
+[Tài liệu kiểm thử Rasa](https://legacy-docs-oss.rasa.com/docs/rasa/testing-your-assistant/) hướng dẫn tách train/test và kiểm tra nhầm lẫn. [FallbackClassifier](https://legacy-docs-oss.rasa.com/docs/rasa/components/#fallbackclassifier) giải thích ngưỡng tin cậy và khoảng cách giữa hai nhãn. Các nguồn này hỗ trợ cách đánh giá; không xác nhận độ chính xác riêng của Scam Arena.

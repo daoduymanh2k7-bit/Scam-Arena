@@ -11,9 +11,6 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
-import structlog
-from rasa.core.agent import Agent
-from rasa.shared.nlu.training_data.loading import load_data
 
 
 ROOT = Path(__file__).resolve().parent
@@ -28,6 +25,7 @@ def normalize(text):
 
 
 def training_text_keys(additional_training=None):
+    from rasa.shared.nlu.training_data.loading import load_data
     sources = [ROOT.parent / "data", ROOT / "training"]
     if additional_training is not None:
         sources.append(additional_training)
@@ -71,6 +69,7 @@ def speaker_holdout_rows(path, additional_training=None):
 
 
 async def predict(path, rows):
+    from rasa.core.agent import Agent
     if path.is_dir():
         models = sorted(path.glob("*.tar.gz"), key=lambda model: model.stat().st_mtime)
         if not models:
@@ -90,7 +89,50 @@ async def predict(path, rows):
     return predictions
 
 
+def metrics(rows, predictions):
+    if not rows or len(rows) != len(predictions):
+        raise ValueError('Evaluation requires one prediction per nonempty row.')
+    if any(p not in LABELS for p in predictions) or any(r['intent'] not in LABELS for r in rows):
+        raise ValueError('Unknown evaluation label.')
+    pairs = Counter((row['intent'], prediction) for row, prediction in zip(rows, predictions))
+    classes = {}
+    for label in LABELS:
+        matches = pairs[label, label]
+        actual = sum(pairs[label, item] for item in LABELS)
+        predicted = sum(pairs[item, label] for item in LABELS)
+        classes[label] = {'correct': matches, 'support': actual,
+            'f1': 2*matches/(actual+predicted) if actual+predicted else 0.0}
+    return {'rows': len(rows), 'correct': sum(pairs[label, label] for label in LABELS),
+        'accuracy': sum(pairs[label, label] for label in LABELS)/len(rows),
+        'macro_f1': sum(value['f1'] for value in classes.values())/len(LABELS),
+        'false_certain': sum(pairs['unknown', label] for label in LABELS if label != 'unknown'),
+        'false_risk': sum(pairs[a, b] for a in LABELS if a not in RISK_LABELS for b in RISK_LABELS),
+        'classes': classes, 'confusion': {a: {b: pairs[a, b] for b in LABELS} for a in LABELS}}
+
+
+def regression_gate(baseline, candidate):
+    """Regression evidence only; independent human holdout is still required."""
+    return (candidate['rows'] == baseline['rows']
+            and all(candidate['classes'][label]['support'] == baseline['classes'][label]['support'] for label in LABELS)
+            and candidate['accuracy'] >= baseline['accuracy']
+            and candidate['macro_f1'] >= baseline['macro_f1']
+            and candidate['false_certain'] <= baseline['false_certain']
+            and candidate['false_risk'] <= baseline['false_risk']
+            and all(candidate['classes'][label]['correct'] >= baseline['classes'][label]['correct']
+                    for label in RISK_LABELS))
+
+
+def model_identity(path):
+    if path.is_dir():
+        models = sorted(path.glob('*.tar.gz'), key=lambda model: model.stat().st_mtime)
+        if not models:
+            raise SystemExit(f'No Rasa model in {path}')
+        path = models[-1]
+    return {'file': path.name, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
 def report(rows, predictions, *, class_metrics=True):
+    values = metrics(rows, predictions)
     total = len(rows)
     pairs = Counter((row["intent"], prediction) for row, prediction in zip(rows, predictions))
     correct = sum(pairs[label, label] for label in LABELS)
@@ -108,7 +150,7 @@ def report(rows, predictions, *, class_metrics=True):
             matches = pairs[label, label]
             actual = sum(pairs[label, item] for item in LABELS)
             predicted = sum(pairs[item, label] for item in LABELS)
-            f1 = 2 * matches / (actual + predicted)
+            f1 = values['classes'][label]['f1']
             f1_scores.append(f1)
             print(f"  {label}: recall {matches}/{actual}, F1 {f1:.1%}")
         print(f"Macro F1: {sum(f1_scores) / len(LABELS):.1%}")
@@ -124,29 +166,41 @@ async def compare(args, rows, speaker_rows):
     all_rows = rows + speaker_rows
     print("\nBaseline")
     baseline = await predict(args.baseline, all_rows)
+    result = {'baseline': {'model': model_identity(args.baseline),
+                          'metrics': metrics(rows, baseline[:len(rows)])},
+              'promotion': 'independent_holdout_required'}
     report(rows, baseline[:len(rows)])
     if speaker_rows:
+        result['baseline']['speaker_holdout'] = metrics(speaker_rows, baseline[len(rows):])
         print("Speaker holdout:")
         report(speaker_rows, baseline[len(rows):], class_metrics=False)
     if args.candidate:
         print("\nCandidate")
         candidate = await predict(args.candidate, all_rows)
+        result['candidate'] = {'model': model_identity(args.candidate),
+                               'metrics': metrics(rows, candidate[:len(rows)])}
+        result['regression_gate_passed'] = regression_gate(result['baseline']['metrics'], result['candidate']['metrics'])
         report(rows, candidate[:len(rows)])
         comparisons = Counter((left == row["intent"], right == row["intent"])
                               for row, left, right in zip(rows, baseline, candidate))
         print(f"Paired comparison: {comparisons[False, True]} improved, {comparisons[True, False]} regressed")
+        result['paired'] = {'improved': comparisons[False, True], 'regressed': comparisons[True, False]}
         if speaker_rows:
+            result['candidate']['speaker_holdout'] = metrics(speaker_rows, candidate[len(rows):])
             print("Speaker holdout:")
             report(speaker_rows, candidate[len(rows):], class_metrics=False)
+    return result
 
 
 async def main():
+    import structlog
     structlog.configure(wrapper_class=structlog.make_filtering_bound_logger(logging.WARNING))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--speaker-holdout", type=Path)
     parser.add_argument("--candidate-training", type=Path, help="Check additional NLU examples for evaluation overlap.")
+    parser.add_argument('--output', type=Path, help='Write model hashes, metrics and regression checks as JSON (no transcripts).')
     args = parser.parse_args()
     rows = evaluation_rows()
     if args.candidate_training:
@@ -154,7 +208,11 @@ async def main():
     digest = hashlib.sha256((ROOT / "heldout.tsv").read_bytes()).hexdigest()
     print(f"Held-out rows: {len(rows)}; SHA-256 {digest}")
     speaker_rows = speaker_holdout_rows(args.speaker_holdout, args.candidate_training) if args.speaker_holdout else []
-    await compare(args, rows, speaker_rows)
+    result = await compare(args, rows, speaker_rows)
+    result['heldout'] = {'rows': len(rows), 'sha256': digest}
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
 
 
 if __name__ == "__main__":

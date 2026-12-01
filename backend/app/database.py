@@ -78,6 +78,7 @@ def initialize_database() -> None:
                 expires_at TIMESTAMPTZ NOT NULL
             );
             CREATE INDEX IF NOT EXISTS auth_sessions_user_idx ON auth_sessions (user_id, expires_at);
+            DELETE FROM auth_sessions WHERE expires_at<=now();
             """
         )
         cursor.execute(
@@ -373,6 +374,9 @@ def _create_dialogue_tables(cursor: Any) -> None:
         ALTER TABLE dialogue_lines ADD COLUMN IF NOT EXISTS reviewed_by TEXT REFERENCES app_users(user_id) ON DELETE SET NULL;
         CREATE INDEX IF NOT EXISTS dialogue_lines_lookup_idx
             ON dialogue_lines (node_id, intent, is_reprompt, player_text_norm);
+        CREATE INDEX IF NOT EXISTS dialogue_lines_context_lookup_idx
+            ON dialogue_lines (node_id, intent, is_reprompt, prompt_version, cache_context_hash)
+            WHERE source='llm' AND enabled AND review_status IN ('legacy','approved');
         DROP INDEX IF EXISTS dialogue_lines_unique_llm_text_idx;
         CREATE UNIQUE INDEX IF NOT EXISTS dialogue_lines_unique_llm_context_idx
             ON dialogue_lines (node_id, COALESCE(intent, ''), is_reprompt, md5(line_text),
@@ -879,22 +883,29 @@ def close_database() -> None:
 
 
 @lru_cache(maxsize=32)
-def get_active_intent_rules(scenario_id: int | None = None) -> tuple[dict[str, Any], ...]:
+def _cached_active_intent_rules(scenario_id: int | None = None) -> tuple[dict[str, Any], ...]:
     if _pool is None:
         return ()
     with _pool.connection() as connection, connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT id, intent, phrase, phrase_norm, match_type, scenario_id, priority
-            FROM intent_phrase_rules
-            WHERE enabled = TRUE
-              AND (scenario_id IS NULL OR scenario_id = %s)
-            ORDER BY priority DESC, id ASC
-            """,
-            (scenario_id,),
-        )
-        return tuple(cursor.fetchall())
+        return _read_active_intent_rules(cursor, scenario_id)
+
+
+def _read_active_intent_rules(cursor, scenario_id):
+    cursor.execute(
+        """SELECT id, intent, phrase, phrase_norm, match_type, scenario_id, priority
+           FROM intent_phrase_rules WHERE enabled = TRUE
+             AND (scenario_id IS NULL OR scenario_id = %s)
+           ORDER BY priority DESC, id ASC""", (scenario_id,))
+    return tuple(cursor.fetchall())
+
+
+def get_active_intent_rules(scenario_id: int | None = None, *, cursor=None) -> tuple[dict[str, Any], ...]:
+    # Turn transactions must not borrow again when the pool is full. Read their
+    # snapshot directly rather than caching potentially uncommitted rule edits.
+    if cursor is not None:
+        return _read_active_intent_rules(cursor, scenario_id)
+    return _cached_active_intent_rules(scenario_id)
 
 
 def clear_intent_rule_cache() -> None:
-    get_active_intent_rules.cache_clear()
+    _cached_active_intent_rules.cache_clear()

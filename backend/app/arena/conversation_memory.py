@@ -192,6 +192,7 @@ def schedule_summary(session_id, user_id, force=False):
 
 
 def _worker(session_id, user_id, force):
+    started=time.monotonic()
     try:
         for _ in range(2):
             update_summary(session_id, user_id, force)
@@ -203,6 +204,7 @@ def _worker(session_id, user_id, force):
     except Exception as exc:
         log.warning("Conversation summary update failed=%s", type(exc).__name__)
     finally:
+        log.info('background_summary elapsed_ms=%d',round((time.monotonic()-started)*1000))
         with _lock:
             _pending.discard(str(session_id))
             _forced.discard(str(session_id))

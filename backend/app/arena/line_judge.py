@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 import uuid
 from app.arena.conversation_memory import mask
 from app.arena.xapikey_client import request_json, settings
@@ -110,15 +111,20 @@ def run_once():
 async def worker():
     from app.arena.rasa_checkeval import run_once as review_rasa
     from app.arena.conversation_review import run_once as review_conversation
-    reviewers=[run_once,review_rasa,review_conversation]
+    reviewers=[('reply',run_once),('rasa',review_rasa),('conversation',review_conversation)]
     position=0
     while True:
         await asyncio.sleep(15)
-        job=asyncio.create_task(asyncio.to_thread(reviewers[position]))
+        name,review=reviewers[position]
+        started=time.monotonic()
+        job=asyncio.create_task(asyncio.to_thread(review))
         position=(position+1)%len(reviewers)
-        try:await asyncio.shield(job)
+        try:
+            processed=await asyncio.shield(job)
+            if processed:
+                log.info('background_review task=%s elapsed_ms=%d',name,round((time.monotonic()-started)*1000))
         except asyncio.CancelledError:
             try:await job
             except Exception:pass
             raise
-        except Exception as exc:log.warning('Reply judge worker unavailable type=%s',type(exc).__name__)
+        except Exception as exc:log.warning('Background review unavailable task=%s type=%s',name,type(exc).__name__)

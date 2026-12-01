@@ -1,0 +1,238 @@
+{
+  "dataset": "synthetic-piper-12-phrases-3-voices",
+  "paired_transcripts_equal": true,
+  "model": "base",
+  "beam_size": 3,
+  "rows": [
+    {
+      "mode": "file",
+      "sample": 0,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.8305,
+      "edits": 3,
+      "words": 5
+    },
+    {
+      "mode": "memory",
+      "sample": 0,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.8672,
+      "edits": 3,
+      "words": 5
+    },
+    {
+      "mode": "memory",
+      "sample": 1,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.84,
+      "edits": 0,
+      "words": 10
+    },
+    {
+      "mode": "file",
+      "sample": 1,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.9092,
+      "edits": 0,
+      "words": 10
+    },
+    {
+      "mode": "file",
+      "sample": 2,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.9956,
+      "edits": 1,
+      "words": 11
+    },
+    {
+      "mode": "memory",
+      "sample": 2,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.9213,
+      "edits": 1,
+      "words": 11
+    },
+    {
+      "mode": "memory",
+      "sample": 3,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.9074,
+      "edits": 0,
+      "words": 11
+    },
+    {
+      "mode": "file",
+      "sample": 3,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.9105,
+      "edits": 0,
+      "words": 11
+    },
+    {
+      "mode": "file",
+      "sample": 4,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.9141,
+      "edits": 2,
+      "words": 11
+    },
+    {
+      "mode": "memory",
+      "sample": 4,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.8955,
+      "edits": 2,
+      "words": 11
+    },
+    {
+      "mode": "memory",
+      "sample": 5,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.8786,
+      "edits": 1,
+      "words": 10
+    },
+    {
+      "mode": "file",
+      "sample": 5,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.9467,
+      "edits": 1,
+      "words": 10
+    },
+    {
+      "mode": "file",
+      "sample": 6,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.8993,
+      "edits": 0,
+      "words": 6
+    },
+    {
+      "mode": "memory",
+      "sample": 6,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.8506,
+      "edits": 0,
+      "words": 6
+    },
+    {
+      "mode": "memory",
+      "sample": 7,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.8957,
+      "edits": 0,
+      "words": 8
+    },
+    {
+      "mode": "file",
+      "sample": 7,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.8878,
+      "edits": 0,
+      "words": 8
+    },
+    {
+      "mode": "file",
+      "sample": 8,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.8959,
+      "edits": 3,
+      "words": 7
+    },
+    {
+      "mode": "memory",
+      "sample": 8,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.9269,
+      "edits": 3,
+      "words": 7
+    },
+    {
+      "mode": "memory",
+      "sample": 9,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.8535,
+      "edits": 1,
+      "words": 7
+    },
+    {
+      "mode": "file",
+      "sample": 9,
+      "repeat": 0,
+      "speaker": "ngoc-lan",
+      "elapsed_s": 0.931,
+      "edits": 1,
+      "words": 7
+    },
+    {
+      "mode": "file",
+      "sample": 10,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.8769,
+      "edits": 0,
+      "words": 7
+    },
+    {
+      "mode": "memory",
+      "sample": 10,
+      "repeat": 0,
+      "speaker": "minh-anh",
+      "elapsed_s": 0.8886,
+      "edits": 0,
+      "words": 7
+    },
+    {
+      "mode": "memory",
+      "sample": 11,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.9631,
+      "edits": 5,
+      "words": 10
+    },
+    {
+      "mode": "file",
+      "sample": 11,
+      "repeat": 0,
+      "speaker": "quang-huy",
+      "elapsed_s": 0.8809,
+      "edits": 5,
+      "words": 10
+    }
+  ],
+  "summary": [
+    {
+      "mode": "file",
+      "median_s": 0.90425,
+      "edits": 16,
+      "words": 103
+    },
+    {
+      "mode": "memory",
+      "median_s": 0.89205,
+      "edits": 16,
+      "words": 103
+    }
+  ]
+}

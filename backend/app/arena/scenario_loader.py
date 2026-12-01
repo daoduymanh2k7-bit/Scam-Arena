@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-from functools import lru_cache
-from pathlib import Path
 
 from pydantic import ValidationError
 
-from app.database import get_connection_pool
 from app.arena.scenario_models import TERMINAL_STAGES, Scenario
 
 
@@ -112,32 +109,3 @@ def _load_one(raw: dict, source: str) -> Scenario:
         raise ScenarioLoadError(f"{source}: sai schema — {details}") from exc
     _validate_graph(scenario, source)
     return scenario
-
-
-@lru_cache(maxsize=1)
-def load_scenarios() -> dict[str, Scenario]:
-    scenarios: dict[str, Scenario] = {}
-    with get_connection_pool().connection() as connection, connection.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT scenario_name, payload
-            FROM scenarios
-            WHERE status = 'published'
-            ORDER BY scenario_name
-            """
-        )
-        rows = cursor.fetchall()
-
-    for row in rows:
-        scenario = _load_one(row["payload"], f"PostgreSQL scenario {row['scenario_name']}")
-        if scenario.id in scenarios:
-            continue
-        scenarios[scenario.id] = scenario
-
-    if not scenarios:
-        raise ScenarioLoadError("Chưa có kịch bản published trong PostgreSQL.")
-    return scenarios
-
-
-def reload_scenarios() -> None:
-    load_scenarios.cache_clear()

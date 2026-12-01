@@ -1,6 +1,27 @@
 from unittest.mock import patch
+import asyncio
 import pytest
 from app.arena import line_judge as judge
+
+
+def test_shared_worker_runs_each_reviewer_once_in_sequence(monkeypatch):
+    from app.arena import rasa_checkeval, conversation_review
+    seen = []
+    monkeypatch.setattr(judge, 'run_once', lambda: seen.append('reply') or True)
+    monkeypatch.setattr(rasa_checkeval, 'run_once', lambda: seen.append('rasa') or True)
+    monkeypatch.setattr(conversation_review, 'run_once', lambda: seen.append('conversation') or True)
+    real_sleep = asyncio.sleep
+    calls = 0
+    async def next_tick(seconds):
+        nonlocal calls
+        calls += 1
+        if calls > 3:
+            raise asyncio.CancelledError()
+        await real_sleep(0)
+    monkeypatch.setattr(judge.asyncio, 'sleep', next_tick)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(judge.worker())
+    assert seen == ['reply', 'rasa', 'conversation']
 
 
 def verdict(**changes):

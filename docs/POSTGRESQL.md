@@ -1,92 +1,77 @@
-# PostgreSQL cho Module 2
+# PostgreSQL trong Scam Arena
 
-PostgreSQL là nguồn dữ liệu lúc chạy. Docker volume `postgres-data` giữ kịch bản, luật nhận diện và phiên chơi sau khi container được tạo lại. App tạo/migrate schema và nạp dữ liệu mẫu khi khởi động.
+PostgreSQL là nguồn dữ liệu lúc chạy. Compose dùng PostgreSQL 17 và volume `postgres-data`. `backend/app/database.py` mở pool tối đa 10 kết nối, chạy migration/seed trong transaction có advisory lock. Khởi động lại không xóa tài khoản hay lịch sử.
 
-## Các bảng
+## Bảng và view đang dùng
 
-| Bảng | Chứa gì |
-| --- | --- |
-| `app_users` | Tài khoản với username duy nhất, hash mật khẩu PBKDF2 và vai trò `user`/`admin`; không lưu mật khẩu dạng rõ. |
-| `auth_sessions` | Hash token cookie phiên đăng nhập và hạn dùng; token gốc chỉ nằm trong cookie HttpOnly của trình duyệt. |
-| `scenarios` | Danh mục kịch bản: ID số, mã ổn định (`bank`), tên, độ khó, số lượt tối đa, điểm bắt đầu, trạng thái; `payload` chỉ giữ cấu hình phụ như nhân vật, dấu hiệu cảnh báo và bài học. |
-| `dialogue_nodes` | Node điều khiển hội thoại: stage, mục tiêu, thủ đoạn, hành động được yêu cầu và timeout. Nội dung câu nói nằm tập trung trong `dialogue_lines`. Mỗi kịch bản có một node bắt đầu và ba node kết thúc. |
-| `dialogue_lines` | Danh mục tập trung cho câu cố định và câu LLM. `source` phân biệt `fixed`/`llm`; câu LLM có nhãn intent, khóa câu người chơi, model/prompt, cờ bật/tắt, số lượt dùng và `preference_score`. Điểm ưu tiên được cập nhật trực tiếp trên dòng này. Mỗi tình huống có 12 biến thể mở đầu cố định, được chọn luân phiên theo `use_count`. |
-| `dialogue_transitions` | Một dòng cho mỗi cặp `(node hiện tại, intent)`, trỏ tới node kế tiếp và chứa thay đổi điểm/phản hồi. |
-| `intent_phrase_rules` | Cụm từ bổ sung cho bộ nhận diện. `scenario_id = NULL` nghĩa là dùng chung; nếu có ID thì chỉ dùng cho kịch bản đó. `priority` lớn hơn được xét trước. |
-| `intent_defaults` | Luật chung cho `hang_up`, `share_sensitive`, `transfer_money` và `unknown`, tránh lặp nhánh kết thúc ở mọi node. |
-| `call_sessions` | Phiên chơi dùng chung cho cả nhắn tin và cuộc gọi; `interaction_mode` ghi nguồn (`message`/`call`), `opening_line_id` lưu chính xác câu mở đầu đã chọn, cùng chủ sở hữu, node hiện tại, điểm, số lượt, trạng thái và kết quả. Phiên cũ được gán `message` khi migration; phiên chưa gắn chủ sở hữu vẫn được giữ nhưng không hiện trong lịch sử tài khoản mới. |
-| `call_turns` | Mỗi lượt: node máy vừa nói, nhãn nhận diện, điểm/phản hồi, văn bản bot đã gửi và ID câu trong `dialogue_lines` nếu là câu LLM. Văn bản người chơi được lưu dưới dạng đã che dãy số dài. |
-| `intent_review_candidates` | Câu `unknown` hoặc câu người chơi báo máy hiểu sai, đã che thông tin, ngữ cảnh, đề xuất từ LLM và trạng thái chờ duyệt. Duyệt mới tạo luật hoạt động; từ chối thì không ảnh hưởng bộ nhận diện. |
+| Nhóm | Nơi lưu | Vai trò |
+| --- | --- | --- |
+| Tài khoản | `app_users`, `auth_sessions`, `admin_user_events` | Tài khoản, hash mật khẩu/token, khóa và nhật ký quản trị. |
+| Kịch bản | `scenarios`, `scenario_versions`, `dialogue_nodes`, `dialogue_transitions` | Danh mục, phiên bản bất biến, node, nhánh và điểm. |
+| Lời thoại | `dialogue_lines` | Câu cố định, câu LLM, khóa cache, ưu tiên, hồ sơ đánh giá. |
+| Phiên chơi | `call_sessions`, `call_turns` | Chủ phiên, phiên bản kịch bản, trạng thái, điểm, transcript và các lần tạo lại câu. |
+| Luật | `intent_phrase_rules`, `intent_defaults` | Phrase rules bổ sung và luật kết thúc/dự phòng. |
+| Duyệt dữ liệu | `data_review_items`, `data_review_runs`, `reviewed_utterances` | Hàng đợi chung, đợt quét và bản hiệu chỉnh đã duyệt. |
+| Soạn/phát hành | `scenario_documents`, `practice_bundle_versions`, `conversation_reviews` | Bản nháp/hồ sơ duyệt, revision bộ seed và đánh giá/sửa lời thoại sau phiên. |
+| Bằng chứng mô phỏng | `practice_events`, `practice_messages` | Thao tác trong ứng dụng và hộp thư theo phiên. |
 
-`scenarios.payload` không còn chứa bản sao của `stages` và `scoring`. Hai phần đó được đồng bộ từ các file JSON `data/scenarios/` vào `dialogue_nodes` và `dialogue_transitions` mỗi lần app khởi động. JSON là nguồn chuẩn cho metadata node và nhánh; câu cố định đã có không bị ghi đè.
+Sau migration hiện tại có 20 bảng vật lý. `intent_review_candidates`, `conversation_memories`, `practice_judgements`, `practice_admin_drafts`, `practice_reviews` là các view tương thích; không phải bản sao dữ liệu cần đồng bộ. Bộ nhớ và đánh giá người chơi nằm trong `call_sessions`; bản nháp/hồ sơ duyệt nằm trong `scenario_documents`.
 
-Các biến thể mở đầu nằm trong `data/opening_line_variants.json` (12 câu cho mỗi kịch bản, gồm câu gốc). Khi khởi động, seed thêm câu còn thiếu mà không ghi đè câu đã có. Mỗi phiên mới chọn câu có `use_count` thấp nhất; `call_sessions.opening_line_id` giữ lại đúng câu đã hiển thị trong transcript.
+## Phiên bản kịch bản và seed
 
-## Nạp dữ liệu và cập nhật
+Các file `data/scenarios/*.json` và `practice_catalog.py` cung cấp nội dung ban đầu. Khi phát hành, graph và câu cố định thuộc một `scenario_versions` bất biến; `scenarios.active_version_id` chọn phiên bản cho phiên mới. Mỗi `call_sessions.scenario_version_id` giữ nguyên phiên bản cũ để tiếp tục và xem lại đúng lịch sử.
 
-App đọc `data/scenarios/*.json` khi khởi động để tạo mới hoặc đồng bộ metadata node, transition, điểm thay đổi và timeout. Seed/migration chạy idempotent: không tạo trùng node hay câu thoại khi khởi động lại. Thay đổi diễn biến trong JSON sẽ có hiệu lực sau khi khởi động lại container; câu thoại cố định và câu LLM đã lưu trong `dialogue_lines` vẫn được giữ nguyên.
+`practice_bundle_versions` ghi bộ seed đã xử lý. Sửa JSON rồi restart không tự bảo đảm đổi nội dung đang phục vụ. Cập nhật nội dung qua quy trình duyệt/phát hành; đổi bộ seed cần revision mới và kiểm tra version isolation. Seed giữ các nội dung admin/bot đã phát hành. Không sửa trực tiếp node/câu cố định của phiên bản published.
 
-Các migration schema chạy trong transaction khi app khởi động. Migration chuyển cấu trúc cũ sang các bảng mới và giữ lại nội dung kịch bản, trạng thái, điểm cùng luật ý định hiện có.
+## Luồng xử lý và cache
 
-## Luồng API
+Server kiểm tra chủ phiên, khóa hàng phiên, nhận diện intent, chọn nhánh/tính điểm, chọn hoặc sinh thoại và lưu lượt trong transaction. Các nguồn LLM dùng thời gian còn lại của ngân sách hiện tại. `submit_turn` vẫn giữ khóa/kết nối khi gọi dịch vụ ngoài để tuần tự hóa một phiên, nhưng các bước đọc luật, lookup và archive đã dùng lại kết nối đó. Cache/archive chạy trong savepoint: lỗi tùy chọn không làm hỏng transaction lượt chơi và rollback ngoài cũng rollback archive. Đã kiểm tra với pool chỉ có một kết nối.
 
-- `POST /api/arena/calls` với `{"scenario_key":"bank"}` tạo phiên và trả node bắt đầu.
-- `POST /api/arena/calls/{session_id}/turn` gửi `user_text` và `elapsed_seconds`; server phân loại intent, chọn transition/default, tính điểm và lưu lượt.
-- `POST /api/arena/calls/{session_id}/finish` kết thúc thủ công phiên đang mở.
-- `GET /api/arena/calls/{session_id}/summary` trả điểm, phản hồi theo lượt, dấu hiệu cảnh báo và bài học.
-- `GET /api/arena/history` liệt kê phiên gần đây; `GET /api/arena/calls/{session_id}/transcript` trả hội thoại đã che.
-- `POST /api/arena/calls/{session_id}/turns/{turn_no}/flag` đưa lượt người chơi báo hiểu sai vào hàng đợi phân tích.
-- `GET /api/arena/admin/intent-candidates` liệt kê câu chờ duyệt. `POST .../{candidate_id}/approve` thêm phrase rule theo kịch bản; `POST .../{candidate_id}/reject` bỏ qua đề xuất.
+Cache yêu cầu cùng node, intent, reprompt, prompt version và dấu vân tay ngữ cảnh. Dấu vân tay bao gồm chế độ, thông tin tình huống và lịch sử. Cùng bảng không có nghĩa mọi câu được dùng chéo ngữ cảnh. Câu LLM mới lưu `pending`; thích câu không tự duyệt. Xem [điều kiện đánh giá và tái sử dụng](semantic-cache-and-user-sync.md).
 
-Nhận diện trong lúc chơi hiện dùng luật trong Python và cụm từ trong database. Khi chưa có luật phù hợp hoặc các luật mâu thuẫn, kết quả là `unknown`; `intent_method` ghi `fallback`. Sau khi kết thúc phiên, các câu `unknown` được đưa vào `intent_review_candidates`; người chơi cũng có thể báo lượt máy phân loại sai từ lịch sử để đưa câu đó vào hàng đợi. Nếu cấu hình `OPENAI_API_KEY`, backend gửi câu đã che số dài/email cùng câu thoại và hành động được yêu cầu tới Responses API để đề xuất ý định/cụm từ. Không có key thì admin có thể gán nhãn thủ công. LLM không được quyền thêm hoặc bật luật; các API duyệt yêu cầu tài khoản admin. Compose mặc định bind port trên localhost; khi đưa lên mạng, hãy bật HTTPS và cookie Secure.
+Các truy vấn cache trên đường sinh thoại chỉ tải các cột cần chọn/kiểm tra câu, tránh tải `review_context` và checklist JSON của tối đa 128 ứng viên. `call_turns.bot_reply_text` vẫn là ảnh chụp câu đã gửi; `line_id` liên kết kho câu khi có.
 
-Trước khi lưu câu trả lời, backend thay mọi dãy từ 4 chữ số trở lên bằng `****`. Không lưu bản gốc câu trả lời trong `call_turns`. Thời gian phản hồi được lưu riêng để tính chỉ số tham khảo.
+Công cụ `prewarm_lines` cũ đã bị chặn trước khi gọi DB/API; `LINE_POOL_SIZE` không còn dùng. Index `dialogue_lines_context_lookup_idx` phục vụ lookup theo node/intent/reprompt/prompt/context, chỉ chứa câu LLM bật và có trạng thái legacy/approved. Xem [phép đo và chi phí index](BOTTLENECK_RESULTS.md).
 
-## Tài khoản và quyền truy cập
+## Luật và quyền truy cập
 
-Các endpoint tài khoản: `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout` và `GET /api/auth/me`. Cookie đăng nhập HttpOnly, SameSite=Lax, hết hạn sau 14 ngày. Mật khẩu tài khoản tối thiểu 3 ký tự và được băm PBKDF2.
+Luồng chơi dùng luật Python, Rasa và LLM phân loại lại tùy cấu hình; không chỉ so khớp phrase trong DB. Câu `unknown` được đưa vào hàng đợi ngay khi lưu lượt; bot sau phiên đề xuất bằng provider nhắn tin. Admin duyệt mới thay đổi luật/dữ liệu được cho phép, không dùng key OpenAI review riêng.
 
-API phiên chơi, lịch sử, transcript, ghi âm và đọc thoại yêu cầu đăng nhập, đồng thời kiểm tra chủ sở hữu phiên. `/api/arena/scenarios` vẫn công khai để tải danh sách tình huống. Lịch sử cũ có `user_id IS NULL` được giữ lại nhưng không tự gán cho tài khoản nào. Câu thoại và điểm ưu tiên trong `dialogue_lines` dùng chung giữa người dùng, tin nhắn và cuộc gọi.
+`contains` so khớp trên văn bản bỏ dấu; `regex` chạy trên văn bản NFC/chữ thường. Khi sửa phrase bằng SQL, cập nhật cả `phrase_norm` và làm mới cache bằng restart. API duyệt hiện có tự xóa cache luật. Giữ kiểm thử phủ định và các nhãn xung đột trước khi bật một luật mới.
 
-Đăng ký tài khoản qua ứng dụng như bình thường, sau đó cấp quyền quản trị trực tiếp trong PostgreSQL:
+API phiên chơi yêu cầu đăng nhập và kiểm tra chủ sở hữu. API duyệt/quản trị yêu cầu admin. Mật khẩu và token được băm; cookie HttpOnly/SameSite=Lax có hạn 14 ngày. Cấu hình `AUTH_COOKIE_SECURE=true` khi chạy HTTPS. Không có tài khoản admin mặc định.
 
 ```sql
 UPDATE app_users SET role = 'admin' WHERE username = 'ten_dang_nhap' RETURNING username, role;
 ```
 
-Để gỡ quyền admin, đổi role về `user`. Không có tài khoản admin mặc định và ứng dụng không tự thay đổi role khi khởi động. API quản trị kiểm tra role hiện tại trong database. Tải lại trang hoặc đăng nhập lại để giao diện cập nhật quyền mới. Khi triển khai sau HTTPS, đặt `AUTH_COOKIE_SECURE=true`.
+## Truy vấn chẩn đoán
 
-## Xem dữ liệu
-
-```powershell
-docker compose exec db psql -U scam_arena -d scam_arena -c "SELECT scenario_id, scenario_name, title, status FROM scenarios ORDER BY scenario_id;"
-docker compose exec db psql -U scam_arena -d scam_arena -c "SELECT scenario_id, node_key, stage, is_start, is_terminal FROM dialogue_nodes ORDER BY scenario_id, node_id;"
-docker compose exec db psql -U scam_arena -d scam_arena -c "SELECT from_node_id, intent, to_node_id, score_delta FROM dialogue_transitions ORDER BY from_node_id, intent;"
-docker compose exec db psql -U scam_arena -d scam_arena -c "SELECT id, scenario_id, intent, phrase, match_type, priority, enabled FROM intent_phrase_rules ORDER BY priority DESC, id;"
-docker compose exec db psql -U scam_arena -d scam_arena -c "SELECT session_id, scenario_id, outcome, total_score, turn_no FROM call_sessions ORDER BY started_at DESC;"
-docker compose exec db psql -U scam_arena -d scam_arena -c "SELECT session_id, turn_no, user_text_masked, intent, score_delta, feedback FROM call_turns ORDER BY created_at DESC;"
-```
-
-## Thêm luật nhận diện
-
-Thêm một dòng vào `intent_phrase_rules` hoặc duyệt một đề xuất ở trang chủ. Cụm dùng `contains` sẽ so khớp sau khi bỏ dấu và chuẩn hóa khoảng trắng; `regex` chạy biểu thức chính quy trên câu đã chuẩn hóa NFC/chữ thường. `phrase_norm` là cụm đã bỏ dấu, chữ thường; hãy cập nhật cột này cùng `phrase` khi sửa luật. Khi duyệt qua UI, cache luật được làm mới tự động. Sau khi sửa trực tiếp bằng SQL, khởi động lại app để xóa cache luật:
-
-```powershell
-docker compose restart scam-arena
-```
-
-Khu vực duyệt phrase rules trên trang chủ là công cụ nội bộ không có đăng nhập, phù hợp khi chạy local. Không đưa lên máy chủ công khai trước khi có xác thực và phân quyền. Sinh lời thoại thử lần lượt Gemini, Groq, rồi OpenRouter khi provider trước lỗi/hết quota. Cấu hình qua `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` và model tương ứng; bật `LINE_LLM_ENABLED=true`. Sau khi sửa `.env`, chạy `docker compose up -d --build --force-recreate scam-arena`. Rà soát ý định sau phiên vẫn dùng `OPENAI_API_KEY` riêng. Compose mặc định dùng PostgreSQL local; có thể đặt `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` trong `.env` trước lần chạy đầu. Đổi mật khẩu trong `.env` không tự sửa thông tin của volume đã khởi tạo.
-# Unified dialogue line catalog
-
-`dialogue_lines` là nơi lưu nội dung câu thoại duy nhất: câu cố định của node và câu LLM đều gắn với `node_id`. Câu LLM được phân biệt bằng `source='llm'`; cache dùng `intent`, `is_reprompt`, `player_text_norm` và `prompt_version`. Lượt thích tăng `preference_score`, yêu cầu tạo lại giảm điểm câu cũ trực tiếp trong cùng bảng; không còn bảng feedback riêng. Migration chuyển các câu và điểm từ `generated_lines`, chuyển văn bản cố định khỏi `dialogue_nodes`, cập nhật liên kết lượt rồi xóa bảng/cột cũ. `call_turns` giữ `bot_reply_text` làm ảnh chụp nội dung đã gửi và `line_id` làm liên kết tới câu LLM. `call_sessions.interaction_mode` chỉ để phân tích theo kênh, cache vẫn dùng chung.
+Ví dụ chạy `docker compose exec db psql -U scam_arena -d scam_arena`, rồi dùng SQL dưới đây. Thay tên user/database nếu đã đổi cấu hình.
 
 ```sql
+SELECT s.scenario_name, s.active_version_id, v.revision
+FROM scenarios s JOIN scenario_versions v ON v.version_id=s.active_version_id
+ORDER BY s.scenario_name;
+
 SELECT line_source, count(*) AS turns,
-       round(100.0 * count(*) / sum(count(*)) OVER (), 1) AS percent
+       round(avg(line_latency_ms)::numeric, 1) AS avg_line_latency_ms,
+       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY line_latency_ms)::numeric, 1) AS p95_line_latency_ms
 FROM call_turns WHERE line_source IS NOT NULL GROUP BY line_source;
-SELECT line_source, round(avg(line_latency_ms)::numeric, 1) AS avg_latency_ms
-FROM call_turns WHERE line_source IS NOT NULL GROUP BY line_source;
-UPDATE dialogue_lines SET enabled = FALSE WHERE line_id = 123;
+
+SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) AS total_size
+FROM pg_catalog.pg_statio_user_tables ORDER BY pg_total_relation_size(relid) DESC;
+
+SELECT relname FROM pg_class
+WHERE relnamespace='public'::regnamespace AND relkind='v' ORDER BY relname;
 ```
 
-Pre-warm lời thoại bằng `docker compose exec scam-arena python -m app.arena.prewarm_lines --scenario bank` (thay `bank` bằng scenario key). Cần đặt `GEMINI_API_KEY` và bật `LINE_LLM_ENABLED=true` trước khi chạy.
+`line_latency_ms` đo phần chọn/sinh câu, chưa gồm toàn bộ Rasa, nhận dạng giọng nói, tạo giọng hoặc phát âm thanh. Cần đo riêng cache hit và P50/P95 khi so sánh phiên bản. Dùng [`EXPLAIN (ANALYZE, BUFFERS)`](https://www.postgresql.org/docs/17/using-explain.html) trên truy vấn SELECT của DB thử trước khi thêm index. Không thêm index chỉ vì bảng có nhiều cột; index cũng có chi phí ghi và lưu trữ.
+
+## Sao lưu và kiểm tra migration
+
+Trước migration gộp/xóa bảng, tạo dump bằng `pg_dump -Fc` và kiểm tra bằng `pg_restore --list`; giữ backup ngoài Git. Xem quy trình triển khai trong [README](../README.md#tinh-gọn-schema-và-khôi-phục). Khi quay lại schema cũ, cần code và backup tương ứng; chỉ rollback code chưa đủ.
+
+Các công cụ `backend/tools/check_*.py` tạo/xóa database thử riêng. Chạy với tài khoản DB thử có quyền tạo database, không trỏ tới môi trường sản xuất. Danh sách kiểm tra và giới hạn môi trường nằm trong [bản rà soát](CODEBASE_REVIEW.md#kiểm-tra-và-giới-hạn).
+
+Đổi mật khẩu trong `.env` không tự thay mật khẩu của volume PostgreSQL đã khởi tạo. Không xóa volume để xử lý vấn đề này nếu còn cần dữ liệu.

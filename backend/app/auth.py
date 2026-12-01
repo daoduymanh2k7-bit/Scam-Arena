@@ -38,6 +38,8 @@ def _token_hash(token: str) -> str:
 
 def _new_session(cursor, user_id: str) -> str:
     token = secrets.token_urlsafe(48)
+    # Uses the existing (user_id, expires_at) index; active sessions are preserved.
+    cursor.execute('DELETE FROM auth_sessions WHERE user_id=%s AND expires_at<=now()', (user_id,))
     cursor.execute(
         "INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES(%s,%s,now()+(%s * interval '1 day'))",
         (_token_hash(token), user_id, SESSION_DAYS),

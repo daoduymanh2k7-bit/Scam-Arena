@@ -1,0 +1,30 @@
+{
+  "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "fixture_candidates": 128,
+  "threads": 1,
+  "rounds": [
+    {
+      "cold_ms": 1787.76,
+      "cold_embed_calls": 1,
+      "warm_ms": 5.51,
+      "warm_embed_calls": 0,
+      "selected_line_id": 127
+    },
+    {
+      "cold_ms": 1806.55,
+      "cold_embed_calls": 1,
+      "warm_ms": 6.43,
+      "warm_embed_calls": 0,
+      "selected_line_id": 127
+    },
+    {
+      "cold_ms": 1753.19,
+      "cold_embed_calls": 1,
+      "warm_ms": 5.98,
+      "warm_embed_calls": 0,
+      "selected_line_id": 127
+    }
+  ],
+  "median_cold_ms": 1787.76,
+  "median_warm_ms": 5.98
+}

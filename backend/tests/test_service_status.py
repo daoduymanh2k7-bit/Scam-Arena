@@ -55,6 +55,18 @@ def test_stt_uses_synthetic_audio_and_no_user_microphone(monkeypatch):
     assert request.call_args.kwargs['user_id']=='service-status-probe'
 
 
+def test_configured_gemini_is_primary_even_when_gateway_is_configured(monkeypatch):
+    monkeypatch.setenv('LINE_LLM_ENABLED', 'true')
+    monkeypatch.setenv('GEMINI_API_KEY', 'test')
+    monkeypatch.setenv('GEMINI_MODEL', 'primary-gemini')
+    monkeypatch.setenv('XAPIKEY_CALL_API_KEY', 'test')
+    def generate(context, *args):
+        context['_generated_model'] = 'primary-gemini'
+        return 'Xin chào, tôi có thể giúp gì?'
+    monkeypatch.setattr(routes.lines, '_request_line', generate)
+    assert routes.probe_llm('call')['state'] == 'ok'
+
+
 @pytest.mark.parametrize('fallback,slow',[(True,False),(False,True),(True,True)])
 def test_warning_explains_fallback_and_slow_response(monkeypatch,fallback,slow):
     monkeypatch.setenv('LINE_LLM_ENABLED','true')

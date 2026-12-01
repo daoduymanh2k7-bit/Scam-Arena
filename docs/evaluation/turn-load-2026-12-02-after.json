@@ -1,0 +1,110 @@
+{
+  "synthetic_llm_delay_ms": 50.0,
+  "pool_max": 10,
+  "pool_warmed_before_measurement": true,
+  "legacy_borrowing": false,
+  "pool_timeout_seconds": 0.35,
+  "synchronized_outer_connections": true,
+  "measurements": [
+    {
+      "accounts": 1,
+      "round": 1,
+      "p50_ms": 152.64,
+      "p95_ms": 152.64,
+      "sources": {
+        "llm": 1
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 1,
+      "round": 2,
+      "p50_ms": 106.98,
+      "p95_ms": 106.98,
+      "sources": {
+        "llm": 1
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 1,
+      "round": 3,
+      "p50_ms": 103.21,
+      "p95_ms": 103.21,
+      "sources": {
+        "llm": 1
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 4,
+      "round": 1,
+      "p50_ms": 75.16,
+      "p95_ms": 82.08,
+      "sources": {
+        "llm": 4
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 4,
+      "round": 2,
+      "p50_ms": 73.28,
+      "p95_ms": 76.52,
+      "sources": {
+        "llm": 4
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 4,
+      "round": 3,
+      "p50_ms": 85.72,
+      "p95_ms": 86.69,
+      "sources": {
+        "llm": 4
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 10,
+      "round": 1,
+      "p50_ms": 92.74,
+      "p95_ms": 95.91,
+      "sources": {
+        "llm": 10
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 10,
+      "round": 2,
+      "p50_ms": 95.88,
+      "p95_ms": 97.52,
+      "sources": {
+        "llm": 10
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    },
+    {
+      "accounts": 10,
+      "round": 3,
+      "p50_ms": 100.14,
+      "p95_ms": 103.55,
+      "sources": {
+        "llm": 10
+      },
+      "pool_wait_ms": 0,
+      "pool_errors": 0
+    }
+  ],
+  "cleanup_ok": true
+}

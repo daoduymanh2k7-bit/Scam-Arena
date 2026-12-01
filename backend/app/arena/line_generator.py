@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import hashlib, json, logging, os, re, time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 
 from app.arena.normalization import normalize_phrase
 from app.arena.semantic_cache import match as semantic_match
@@ -19,6 +20,12 @@ from app.arena.prompts import DIALOGUE_PROMPT
 
 INTENTS = ('verify','refuse','doubt','comply','share_sensitive','transfer_money','hang_up','unknown')
 
+# Hot-path lookups do not need the large review_context/checklist JSON snapshots.
+_CACHE_COLUMNS = (
+    'line_id,line_text,preference_score,use_count,player_text_norm,player_text_sample,'
+    'cache_context_hash,depends_on_context,judge_scope,judge_model,judge_version'
+)
+
 @dataclass
 class LineResult:
     text: str
@@ -30,7 +37,7 @@ def _config():
     provider_configured=any(os.getenv(name,'').strip() for name in ('GEMINI_API_KEY','GROQ_API_KEY','OPENROUTER_API_KEY','XAPIKEY_CALL_API_KEY','XAPIKEY_MESSAGE_API_KEY'))
     return (os.getenv('LINE_LLM_ENABLED','false').lower() in {'true','1'}, provider_configured,
             os.getenv('GEMINI_MODEL','gemini-2.5-flash').strip(), os.getenv('LINE_PROMPT_VERSION','v3'),
-            max(1,int(os.getenv('LINE_POOL_SIZE','5'))), max(.1,float(os.getenv('LINE_LLM_TIMEOUT_SECONDS','3'))))
+            5, max(.1,float(os.getenv('LINE_LLM_TIMEOUT_SECONDS','3'))))  # Legacy tuple slot; no global pool target.
 
 def cache_key(masked: str, original: str | None = None) -> str | None:
     if len(masked) > 200 or (original is not None and masked != original): return None
@@ -102,15 +109,15 @@ def build_prompt_payload(context):
 
 def _request_line(context, model, timeout):
     context.pop('_generated_model',None)
-    if xapikey_settings(context.get('interaction_mode', 'message'))[0]:
-        try:
-            return _request_xapikey(context, timeout)
-        except Exception as exc:
-            log.warning('X-APIKEY request failed (%s); trying Gemini and fallback providers', type(exc).__name__)
+    providers = []
+    if os.getenv('GEMINI_API_KEY', '').strip():
+        providers.append(('Gemini', lambda ctx, seconds: _request_gemini(ctx, model, seconds)))
+    return _request_providers(context, providers + _fallback_providers(context), timeout)
+
+
+def _request_gemini(context, model, timeout):
     key=os.getenv('GEMINI_API_KEY','').strip()
     if not key:
-        if _fallback_configured(context):
-            return _request_fallback(context,timeout)
         raise RuntimeError('not_configured')
     instructions = DIALOGUE_PROMPT
     payload={'systemInstruction':{'parts':[{'text':instructions}]},
@@ -123,26 +130,13 @@ def _request_line(context, model, timeout):
     try:
         with urlopen(req,timeout=timeout) as r: body=json.loads(r.read().decode())
     except HTTPError as exc:
-        # Do not include request headers or API credentials in diagnostics.
-        detail=f'Gemini HTTP {exc.code}: {exc.read().decode("utf-8",errors="replace")[:300]}'
-        if _fallback_configured(context):
-            log.warning('%s; trying configured fallback providers',detail)
-            return _request_fallback(context,timeout)
-        raise RuntimeError(detail) from exc
-    except Exception as exc:
-        if _fallback_configured(context):
-            log.warning('Gemini request failed (%s); trying configured fallback providers',type(exc).__name__)
-            return _request_fallback(context,timeout)
-        raise
+        raise RuntimeError(f'Gemini HTTP {exc.code}') from exc
     candidates=body.get('candidates',[])
     first_candidate=candidates[0] if candidates else {}
     out=''.join(p['text'] for p in first_candidate.get('content',{}).get('parts',[])
                 if isinstance(p.get('text'),str) and not p.get('thought'))
     if not out:
         reason=candidates[0].get('finishReason','no_text') if candidates else body.get('promptFeedback',{}).get('blockReason','no_candidate')
-        if _fallback_configured(context):
-            log.warning('Gemini returned no text; trying configured fallback providers')
-            return _request_fallback(context,timeout)
         raise ValueError(f'Gemini returned no text (finishReason={reason})')
     try:
         parsed=json.loads(out)
@@ -159,27 +153,13 @@ def _request_line(context, model, timeout):
                 except json.JSONDecodeError:
                     continue
         if parsed is None:
-            if _fallback_configured(context):
-                log.warning('Gemini returned invalid JSON; trying configured fallback providers')
-                return _request_fallback(context,timeout)
-            raise ValueError(f'Gemini returned invalid JSON: {out[:180]!r}') from exc
+            raise ValueError('Gemini returned invalid JSON') from exc
     if not isinstance(parsed,dict) or not isinstance(parsed.get('line'),str):
-        if _fallback_configured(context):
-            log.warning('Gemini JSON did not contain a line; trying configured fallback providers')
-            return _request_fallback(context,timeout)
         raise ValueError('Gemini JSON did not contain a string line')
     context['_generated_model']=model
     return parsed['line']
 
-def _fallback_configured(context):
-    return bool(
-        os.getenv('GROQ_API_KEY', '').strip()
-        or os.getenv('OPENROUTER_API_KEY', '').strip()
-        or xapikey_settings(context.get('interaction_mode', 'message'))[0]
-    )
-
-
-def _request_fallback(context, timeout):
+def _fallback_providers(context):
     providers = []
     if os.getenv('GROQ_API_KEY', '').strip():
         providers.append(("Groq", _request_groq))
@@ -187,12 +167,27 @@ def _request_fallback(context, timeout):
         providers.append(("OpenRouter", _request_openrouter))
     if xapikey_settings(context.get('interaction_mode', 'message'))[0]:
         providers.append(("X-APIKEY", _request_xapikey))
+    return providers
+
+
+def _request_fallback(context, timeout):
+    return _request_providers(context, _fallback_providers(context), timeout)
+
+
+def _request_providers(context, providers, timeout):
+    """Try each configured provider once within a shared request budget."""
+    deadline = time.monotonic() + timeout
     for index, (provider, request_line) in enumerate(providers):
+        remaining = deadline - time.monotonic()
+        if remaining < .1:
+            raise TimeoutError('Dialogue generation budget exhausted')
         try:
-            line = request_line(context, timeout)
+            line = request_line(context, remaining)
+            if time.monotonic() >= deadline:
+                raise TimeoutError('Dialogue generation budget exhausted')
             if not validate_line(line, context.get('player_text', ''), context):
                 raise ValueError('Invalid generated line')
-            if provider != "X-APIKEY":
+            if provider in {"Groq", "OpenRouter"}:
                 variable = "GROQ_MODEL" if provider == "Groq" else "OPENROUTER_MODEL"
                 default = "openai/gpt-oss-20b" if provider == "Groq" else "openrouter/free"
                 context["_generated_model"] = os.getenv(variable, default)
@@ -208,6 +203,7 @@ def _request_xapikey(context, timeout):
     instructions = DIALOGUE_PROMPT
     clean_context = {key: value for key, value in context.items() if not key.startswith("_")}
     parsed, model = request_xapikey_json(instructions, clean_context, max_tokens=400,
+        timeout=timeout,
         validate_result=lambda value: bool(validate_line(value.get("line"), context.get("player_text", ""), context)))
     if not isinstance(parsed.get('line'), str):
         raise ValueError('X-APIKEY JSON did not contain a string line')
@@ -283,14 +279,25 @@ def pick_from_pool(rows, previous=None):
     if preferred: choices=preferred
     return min(choices,key=lambda r:(-r.get('preference_score',0),r['use_count'],r['line_id'])) if choices else None
 
-def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_masked,fixed_text,is_reprompt,terminal=False,original_user_text=None,context=None):
-    enabled,key,model,version,pool_size,timeout=_config(); start=time.monotonic()
+@contextmanager
+def _line_cursor(connection=None):
+    """Reuse the turn connection; isolate optional cache work in a savepoint."""
+    if connection is not None:
+        with connection.transaction(), connection.cursor() as cursor:
+            yield cursor
+    else:
+        with get_connection_pool().connection() as connection, connection.cursor() as cursor:
+            yield cursor
+
+
+def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_masked,fixed_text,is_reprompt,terminal=False,original_user_text=None,context=None,connection=None):
+    enabled,key,model,version,_,timeout=_config(); start=time.monotonic()
     fixed=LineResult(fixed_text,None,'fixed',0)
     if not enabled or not key or terminal:return fixed
     norm=cache_key(user_text_masked,original_user_text)
     fingerprint=None
     try:
-        with get_connection_pool().connection() as c, c.cursor() as cur:
+        with _line_cursor(connection) as cur:
             # Supply only published scenario metadata, the chosen target node and masked history.
             cur.execute("""SELECT v.version_id,v.definition->'payload' || jsonb_build_object('title',v.definition->>'title') AS payload
                            FROM call_sessions cs JOIN scenario_versions v ON v.version_id=cs.scenario_version_id
@@ -319,14 +326,14 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
             # An unclear reply can mean different things in different conversations.
             # Give the LLM the current context before falling back to stored lines.
             if has_memory and norm and intent!='unknown':
-                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status='approved' AND enabled AND preference_score>=0 AND cache_context_hash=%s ORDER BY preference_score DESC,line_id LIMIT 1",params[1:]+(norm,fingerprint))
+                cur.execute(f"SELECT {_CACHE_COLUMNS} FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status='approved' AND enabled AND preference_score>=0 AND cache_context_hash=%s ORDER BY preference_score DESC,line_id LIMIT 1",params[1:]+(norm,fingerprint))
                 cached=cur.fetchone()
                 if cached and _valid_cached(cached,user_text_masked,context):return _use(cur,cached,'cache_exact',start)
             if not has_memory:
                 if norm and intent != 'unknown' and not has_memory:
-                    cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND preference_score >= 0 AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 1",params[1:]+(norm,fingerprint)); row=cur.fetchone()
+                    cur.execute(f"SELECT {_CACHE_COLUMNS} FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND player_text_norm=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND preference_score >= 0 AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 1",params[1:]+(norm,fingerprint)); row=cur.fetchone()
                     if row and row.get('cache_context_hash')==fingerprint and _valid_cached(row,user_text_masked,context): return _use(cur,row,'cache_exact',start)
-                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",params[1:]+(fingerprint,)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and _valid_cached(r,user_text_masked,context)]
+                cur.execute(f"SELECT {_CACHE_COLUMNS} FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",params[1:]+(fingerprint,)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and _valid_cached(r,user_text_masked,context)]
                 prev=None
                 cur.execute("SELECT bot_reply_text FROM call_turns WHERE session_id=%s ORDER BY turn_no DESC LIMIT 1",(session_id,)); p=cur.fetchone(); prev=p['bot_reply_text'] if p else None
                 if norm and intent != 'unknown':
@@ -334,14 +341,14 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
                     if similar and similar['line_text']!=prev:return _use(cur,similar,'cache_semantic',start)
         line=validate_line(_request_line(context or {'sample_line':fixed_text,'intent':intent,'player_text':user_text_masked},model,timeout),user_text_masked,context)
         if not line: raise ValueError('invalid line')
-        line_id=_archive_generated(target_node,intent,is_reprompt,line,context,version,norm,fingerprint,has_memory,model)
+        line_id=_archive_generated(target_node,intent,is_reprompt,line,context,version,norm,fingerprint,has_memory,model,connection=connection)
         return LineResult(line,line_id,'llm',int((time.monotonic()-start)*1000))
     except Exception as exc:
         log.warning('Generated line unavailable: %s',exc)
         if not fingerprint or intent == 'unknown' or (context and (context.get('conversation_summary') or context.get('earlier_unsummarized_turns') or context.get('available_messages') or context.get('phone_app_checks'))): return fixed
         try:
-            with get_connection_pool().connection() as c,c.cursor() as cur:
-                cur.execute("SELECT * FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and _valid_cached(r,user_text_masked,context)]
+            with _line_cursor(connection) as cur:
+                cur.execute(f"SELECT {_CACHE_COLUMNS} FROM dialogue_lines WHERE node_id=%s AND intent=%s AND is_reprompt=%s AND prompt_version=%s AND source='llm' AND review_status IN ('legacy','approved') AND enabled AND cache_context_hash=%s ORDER BY preference_score DESC,use_count,line_id LIMIT 128",(target_node,intent,is_reprompt,version,fingerprint)); rows=[r for r in cur.fetchall() if r.get('cache_context_hash')==fingerprint and _valid_cached(r,user_text_masked,context)]
                 cur.execute("SELECT bot_reply_text FROM call_turns WHERE session_id=%s ORDER BY turn_no DESC LIMIT 1",(session_id,)); prev=cur.fetchone()
                 if norm:
                     exact=next((r for r in rows if r.get('player_text_norm')==norm and r.get('preference_score',0)>=0),None)
@@ -350,11 +357,11 @@ def resolve_bot_line(*,scenario_id,session_id,target_node,intent,user_text_maske
         except Exception as cache_exc: log.warning('Line cache unavailable: %s',cache_exc)
         return fixed
 
-def _archive_generated(node,intent,reprompt,line,context,version,norm,fingerprint,dependent,model):
+def _archive_generated(node,intent,reprompt,line,context,version,norm,fingerprint,dependent,model,*,connection=None):
     from app.arena.line_library import store_generated
     from app.arena.line_judge import snapshot
     try:
-        with get_connection_pool().connection() as c,c.cursor() as cur:
+        with _line_cursor(connection) as cur:
             return store_generated(cur,node_id=node,intent=intent,is_reprompt=reprompt,line=line,
                 model=context.get('_generated_model',model),version=version,norm=norm,fingerprint=fingerprint,
                 depends_on_context=dependent,sample=context.get("player_text") if norm else None,review_context=snapshot(context))

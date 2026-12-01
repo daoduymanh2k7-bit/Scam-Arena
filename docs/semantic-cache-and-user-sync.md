@@ -9,6 +9,7 @@ The dialogue engine already reused normalized exact inputs and an intent-level p
 - The first server startup downloads the model into `/models/huggingface/semantic`, persisted in the existing model-cache volume. Startup health does not wait for this download. Before the model is ready, the app continues with exact lookup and normal LLM generation.
 - `SEMANTIC_CACHE_ENABLED=true` and `SEMANTIC_CACHE_THRESHOLD=0.93` are Compose defaults. Disable the feature to avoid loading the additional CPU model. Model initialization failure also leaves normal conversation available.
 - At most 128 stored candidates are retrieved, and 1024 sentence vectors are held in a process-local LRU. A busy embedding worker skips the match instead of queuing conversation requests. The first comparison for a phrase costs more than subsequent cached-vector comparisons.
+- Missing unique texts are now embedded together with an internal batch size of 32. Failed batches do not populate a partial vector cache. Context, negation, review and similarity guards are unchanged. See the [measured results](BOTTLENECK_RESULTS.md) for cold and warm timings with the real model.
 
 ## Conditions for reuse
 

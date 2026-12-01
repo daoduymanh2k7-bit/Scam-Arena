@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import os
-import tempfile
+import io
 import threading
 import logging
 import time
-from pathlib import Path
 from app.voice.scheduling import SpeechBusy, SpeechScheduler
 
 _model = None
@@ -75,18 +74,12 @@ def decoder_beam_size() -> int:
 def _faster_whisper(audio_bytes: bytes, *, beam_size: int | None = None, preview: bool = False) -> str:
     from app.voice.audio import normalize_audio
 
-    audio_bytes = normalize_audio(audio_bytes)
-    file_descriptor, path = tempfile.mkstemp(suffix=".wav")
-    try:
-        with os.fdopen(file_descriptor, "wb") as audio_file:
-            audio_file.write(audio_bytes)
+    with io.BytesIO(normalize_audio(audio_bytes)) as audio_file:
         options = {"beam_size": decoder_beam_size() if beam_size is None else beam_size}
         if preview:
             options.update(beam_size=1, best_of=1, temperature=0.0, condition_on_previous_text=False)
-        segments, _ = _get_model().transcribe(path, language="vi", **options)
+        segments, _ = _get_model().transcribe(audio_file, language="vi", **options)
         return "".join(segment.text for segment in segments).strip()
-    finally:
-        Path(path).unlink(missing_ok=True)
 
 
 def warmup_speech() -> None:

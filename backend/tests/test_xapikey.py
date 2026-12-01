@@ -8,6 +8,12 @@ from app.arena import intent_reclassifier, line_generator, xapikey_client
 from app.arena.intent_detector import Intent
 
 
+@pytest.mark.parametrize('mode,expected', [('call', 'gpt-6.2-sol'), ('message', 'gpt-6-luna')])
+def test_python_gateway_defaults_match_compose(monkeypatch, mode, expected):
+    monkeypatch.delenv(f'XAPIKEY_{mode.upper()}_MODEL', raising=False)
+    assert xapikey_client.settings(mode)[1] == expected
+
+
 @pytest.mark.parametrize("mode,key,model", [
     ("call", "call-key", "call-model"),
     ("message", "message-key", "message-model"),
@@ -58,6 +64,107 @@ def test_successful_free_provider_never_uses_paid(monkeypatch):
     ):
         assert line_generator._request_fallback({"interaction_mode": "call"}, 1) == "Xin chào anh chị."
     paid.assert_not_called()
+
+
+def test_dialogue_dispatcher_tries_gemini_before_paid(monkeypatch):
+    monkeypatch.setenv('GEMINI_API_KEY', 'gemini')
+    monkeypatch.setenv('XAPIKEY_CALL_API_KEY', 'paid')
+    with (
+        patch.object(line_generator, '_request_gemini', return_value='Xin chào anh chị.') as gemini,
+        patch.object(line_generator, '_request_xapikey') as paid,
+    ):
+        assert line_generator._request_line({'interaction_mode': 'call'}, 'test', 3) == 'Xin chào anh chị.'
+    gemini.assert_called_once()
+    paid.assert_not_called()
+
+
+def test_dialogue_provider_order_and_validation_fallback(monkeypatch):
+    for name in ('GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY', 'XAPIKEY_CALL_API_KEY'):
+        monkeypatch.setenv(name, 'test')
+    seen = []
+    def reply(name, text):
+        def call(*args):
+            seen.append(name)
+            return text
+        return call
+    with (
+        patch.object(line_generator, '_request_gemini', side_effect=reply('gemini', 'https://example.com')),
+        patch.object(line_generator, '_request_groq', side_effect=reply('groq', 'bad')),
+        patch.object(line_generator, '_request_openrouter', side_effect=reply('openrouter', 'Mã 123456 đây.')),
+        patch.object(line_generator, '_request_xapikey', side_effect=reply('xapikey', 'Xin chào anh chị.')),
+    ):
+        assert line_generator._request_line({'interaction_mode': 'call'}, 'test', 3) == 'Xin chào anh chị.'
+    assert seen == ['gemini', 'groq', 'openrouter', 'xapikey']
+
+
+def test_paid_dialogue_provider_is_not_retried_in_same_chain(monkeypatch):
+    for name in ('GEMINI_API_KEY', 'GROQ_API_KEY', 'OPENROUTER_API_KEY'):
+        monkeypatch.setenv(name, '')
+    monkeypatch.setenv('XAPIKEY_CALL_API_KEY', 'test')
+    with patch.object(line_generator, '_request_xapikey', side_effect=TimeoutError) as paid:
+        with pytest.raises(TimeoutError):
+            line_generator._request_line({'interaction_mode': 'call'}, 'test', 3)
+    paid.assert_called_once()
+
+
+def test_dialogue_failover_spends_only_remaining_budget(monkeypatch):
+    monkeypatch.setenv('GEMINI_API_KEY', 'test')
+    monkeypatch.setenv('GROQ_API_KEY', 'test')
+    now = [100.0]
+    monkeypatch.setattr(line_generator.time, 'monotonic', lambda: now[0])
+    def slow(*args):
+        now[0] += 2
+        raise TimeoutError()
+    with (
+        patch.object(line_generator, '_request_gemini', side_effect=slow),
+        patch.object(line_generator, '_request_groq', return_value='Xin chào anh chị.') as groq,
+    ):
+        assert line_generator._request_line({}, 'test', 3) == 'Xin chào anh chị.'
+    assert groq.call_args.args[1] == 1
+
+
+def test_dialogue_deadline_stops_fallback_and_discards_late_response(monkeypatch):
+    monkeypatch.setenv('GEMINI_API_KEY', 'test')
+    monkeypatch.setenv('GROQ_API_KEY', 'test')
+    now = [100.0]
+    monkeypatch.setattr(line_generator.time, 'monotonic', lambda: now[0])
+    def slow(*args):
+        now[0] += 3
+        return 'Xin chào anh chị.'
+    with (
+        patch.object(line_generator, '_request_gemini', side_effect=slow),
+        patch.object(line_generator, '_request_groq') as groq,
+    ):
+        with pytest.raises(TimeoutError):
+            line_generator._request_line({}, 'test', 3)
+    groq.assert_not_called()
+
+
+def test_dialogue_passes_timeout_to_gateway():
+    with patch.object(line_generator, 'request_xapikey_json', return_value=({'line': 'Xin chào anh chị.'}, 'test')) as send:
+        line_generator._request_xapikey({'interaction_mode': 'call'}, .75)
+    assert send.call_args.kwargs['timeout'] == .75
+
+
+@pytest.mark.parametrize('late_result', [False, True])
+def test_reclassification_shares_budget_and_rejects_late_label(monkeypatch, late_result):
+    monkeypatch.setenv('LINE_LLM_ENABLED', 'true')
+    monkeypatch.setenv('LINE_LLM_TIMEOUT_SECONDS', '3')
+    monkeypatch.setenv('GEMINI_API_KEY', 'test')
+    monkeypatch.setenv('GROQ_API_KEY', 'test')
+    now = [100.0]
+    monkeypatch.setattr(intent_reclassifier.time, 'monotonic', lambda: now[0])
+    def slow(*args):
+        now[0] += 3
+        if late_result:
+            return {'intent': 'verify', 'confidence': .9}
+        raise TimeoutError()
+    with (
+        patch.object(intent_reclassifier, '_gemini', side_effect=slow),
+        patch.object(intent_reclassifier, '_compatible') as fallback,
+    ):
+        assert intent_reclassifier.reclassify_unknown(context={}) is None
+    fallback.assert_not_called()
 
 
 def test_reclassification_uses_paid_after_errors(monkeypatch):
