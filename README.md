@@ -343,6 +343,7 @@ Khi public, tất cả người dùng dùng chung database và kho câu thoại.
 ## Tài liệu bổ sung
 
 - [So sánh engine và lựa chọn mặc định](docs/STT_ENGINE_COMPARISON.md)
+- [Đo độ trễ đối đáp và xuất báo cáo bằng tài khoản admin](docs/ADMIN_MEASUREMENT.md)
 - [Tự động triển khai VPS bằng GitHub Actions](docs/GITHUB_ACTIONS_DEPLOY.md)
 - [Schema PostgreSQL](docs/POSTGRESQL.md)
 - [Rà soát codebase và kế hoạch tối ưu](docs/CODEBASE_REVIEW.md)

@@ -417,17 +417,20 @@
     }
     setTurnBusy(true);
     callStatus.textContent = "Đang xử lý câu trả lời…";
+    let measurementKind='success';
+    const finishMeasurement=(status,metadata={})=>window.ArenaMeasurement?.finish(latency?.measurement,status,latency||{},metadata);
     try {
       const replyStarted = performance.now();
       let response;
       const opening=pendingOpening;
       pendingOpening=null;
       if (opening && CallOpening.isGreeting(text)) {
+        measurementKind='greeting';
         response={...opening,bot_text:CallOpening.afterHello(opening.bot_text)};
         addSubtitleInfo(subtitle,`Nhận dạng giọng: ${recognition} · Lượt chào, chưa gán nhãn ý định`);
       } else {
         response = await Api.submitCallTurn(sessionId, text, elapsed);
-        if (run !== callRun) return;
+        if (run !== callRun) {finishMeasurement('cancelled');return;}
         latestCallTurn = response.turn_no;
         response.audio_session_id=sessionId;
         void inbox.refresh();
@@ -446,8 +449,10 @@
       callStatus.textContent = "Người gọi đang nói…";
       const heard = line ? await speakLine(line, run, response, latency, () => {
         if (latency) addSubtitleInfo(subtitle, latency.description());
+        finishMeasurement(measurementKind,{source:response.line_source,transport:latency?.transport,stt_engine:latency?.stt_engine});
       }) : true;
-      if (run !== callRun) return;
+      if (run !== callRun) {finishMeasurement('cancelled');return;}
+      if(!heard||!line)finishMeasurement('failed',{failure_stage:'audio',transport:latency?.transport});
       if (response.ended) {
         const score = !isMixed() && Number.isFinite(response.score) ? ` · ${response.score}/100` : "";
         setCallState("ended", `Cuộc gọi đã kết thúc${score}.`, true);
@@ -457,6 +462,7 @@
       if (!heard) addSubtitle("notice", "Không phát được âm thanh. Lời người gọi vẫn có trong phụ đề.");
       waitForReply();
     } catch (error) {
+      finishMeasurement(run===callRun?'failed':'cancelled',{failure_stage:'dialogue',transport:latency?.transport});
       if (run === callRun) {
         if (!subtitle.querySelector("details")) {
           addSubtitleInfo(subtitle, `Nhận dạng giọng: ${recognition} · Chưa có kết quả gán nhãn ý định`);
@@ -529,15 +535,16 @@
   async function recognizeSpeech(data, elapsed, run, draft = null, streamResult = null) {
     setTurnBusy(true);
     callStatus.textContent = "Đang nhận diện lời nói…";
+    const latency = new CallLatency(data);
+    latency.measurement=window.ArenaMeasurement?.begin();
     try {
-      const latency = new CallLatency(data);
       let result;
       if (streamResult) {
         latency.encode_ms = 0;
         result = await latency.measure("stt_ms", () => streamResult);
       }
       if (!result) {
-        if (run !== callRun) return;
+        if (run !== callRun) {window.ArenaMeasurement?.finish(latency.measurement,'cancelled',latency);return;}
         const alreadyWaited = latency.stt_ms || 0;
         const audio = await latency.measure("encode_ms", () => samplesToWav(data.samples, data.rate));
         result = await latency.measure("stt_ms", () => Api.transcribeAudio(audio));
@@ -545,8 +552,9 @@
         if (streamResult || data.stream_fallback) result.transport = "rest_fallback";
       }
       latency.stt_server_ms = result.elapsed_ms;
-      latency.transport = result.transport;
-      if (run !== callRun) return;
+      latency.transport = result.transport || 'rest';
+      latency.stt_engine=result.engine;
+      if (run !== callRun) {window.ArenaMeasurement?.finish(latency.measurement,'cancelled',latency);return;}
       const text = result.text.trim();
       if (!text) throw new Error("Chưa nghe rõ câu vừa rồi.");
       const recognition = [data.capture_method, result.engine || "Whisper", result.model,
@@ -556,6 +564,7 @@
         result.beam_size > 0 ? `beam ${result.beam_size}` : null].filter(Boolean).join(" · ");
       await handleReply(text, elapsed, run, recognition, latency, draft);
     } catch (error) {
+      window.ArenaMeasurement?.finish(latency.measurement,run===callRun?'failed':'cancelled',latency,{failure_stage:'stt',transport:latency.transport});
       if (run !== callRun) return;
       draft?.remove();
       addSubtitle("notice", error.message);
