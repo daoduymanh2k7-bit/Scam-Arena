@@ -6,6 +6,9 @@
   const error=document.getElementById('reply-guidance-error');
   const demo=document.getElementById('reply-demo-next');
   let user=null,pending=false,saving=false,generation=0,demoStep=0;
+  const guideVersion='contribute-call-v2';
+  const receiptKey=name=>'arena:reply-guidance:'+guideVersion+':'+name;
+  function hasSeenGuide(nextUser){try{return localStorage.getItem(receiptKey(nextUser.username))==='seen';}catch(_){return false;}}
   function resetDemo(){
     demoStep=0;
     document.getElementById('reply-demo-step').textContent='Câu chưa phù hợp';
@@ -40,7 +43,9 @@
       const response=await fetch('/api/auth/retry-guidance/complete',{method:'POST',credentials:'same-origin'});
       if(!response.ok)throw new Error('Không lưu được xác nhận. Hãy kiểm tra kết nối và bấm lại.');
       if(requestGeneration!==generation)return;
-      pending=false;user.retry_guidance_completed=true;dialog.close();
+      pending=false;user.retry_guidance_completed=true;
+      try{localStorage.setItem(receiptKey(user.username),'seen');}catch(_){}
+      dialog.close();
     }catch(e){if(requestGeneration===generation){error.textContent=e.message;error.hidden=false;}}
     finally{if(requestGeneration===generation){saving=false;check.disabled=false;confirm.disabled=!check.checked;confirm.textContent='Đã hiểu — tiếp tục';}}
   };
@@ -54,7 +59,7 @@
     else queueMicrotask(showRequired);
   });
   function authenticated(nextUser){
-    generation++;user=nextUser||null;pending=!!user&&!user.retry_guidance_completed;saving=false;
+    generation++;user=nextUser||null;pending=!!user&&(!user.retry_guidance_completed||!hasSeenGuide(user));saving=false;
     check.disabled=false;confirm.textContent='Đã hiểu — tiếp tục';
     queueMicrotask(showRequired);
   }

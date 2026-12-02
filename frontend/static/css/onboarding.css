@@ -20,9 +20,12 @@
 @media(prefers-reduced-motion:no-preference) { #quick-tutorial[open] { animation:arena-view-enter .24s ease-out; } }
 @media(max-width:420px) { .quick-tutorial-top { padding:18px 20px 0; } .quick-tutorial-body { padding:20px; } #quick-tutorial-title { font-size:23px; } .quick-tutorial-bottom { padding:16px 18px; gap:6px; } #quick-tutorial-next,#quick-tutorial-prev { padding:10px; font-size:11px; } }
 
-#reply-guidance { box-sizing:border-box; width:min(650px,calc(100vw - 28px)); max-height:calc(100dvh - 28px); padding:28px; overflow:auto; border:1px solid #ded5ed; border-radius:22px; background:#fff; color:#30273d; box-shadow:0 20px 70px #30204030; }
+#reply-guidance { box-sizing:border-box; width:min(760px,calc(100vw - 28px)); max-height:calc(100dvh - 28px); padding:28px; overflow:auto; border:1px solid #ded5ed; border-radius:22px; background:#fff; color:#30273d; box-shadow:0 20px 70px #30204030; }
 #reply-guidance::backdrop { background:#241d3970; }
-#reply-guidance h2 { margin:8px 0 14px; font-size:clamp(22px,4vw,29px); line-height:1.2; }
+#reply-guidance h2 { margin:8px 0 22px; font-size:clamp(27px,4vw,38px); line-height:1.18; font-weight:800; letter-spacing:-.025em; color:#36224f; }
+#reply-guidance .reply-guide-callout { padding:20px; margin:0 0 20px; border:2px solid #9670d4; border-radius:16px; background:#f2ebff; }
+#reply-guidance .reply-guide-callout>strong { display:block; font-size:clamp(20px,3vw,26px); line-height:1.25; color:#5d32a1; }
+#reply-guidance .reply-guide-callout p { margin:10px 0 0; font-size:16px; color:#463554; }
 #reply-guidance p { font-size:14px; line-height:1.65; }
 .reply-guide-demo { margin:20px 0; padding:18px; border:1px solid #e3dcef; border-radius:15px; background:#faf8fd; }
 .reply-guide-demo figcaption { margin-bottom:14px; font-size:12px; color:#77618e; }

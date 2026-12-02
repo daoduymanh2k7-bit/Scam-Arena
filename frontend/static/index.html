@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="/css/motion.css?v=1">
   <link rel="stylesheet" href="/css/service-status.css?v=2">
   <link rel="stylesheet" href="/css/phone-apps.css?v=home-1">
-  <link rel="stylesheet" href="/css/onboarding.css?v=reply-guide-1">
+  <link rel="stylesheet" href="/css/onboarding.css?v=reply-guide-2">
   <link rel="stylesheet" href="/css/rasa-review-table.css?v=compact-time-1">
   <link rel="stylesheet" href="/css/admin-measurement.css?v=1">
 </head>
@@ -62,7 +62,8 @@
   </nav>
   <dialog id="reply-guidance" aria-labelledby="reply-guidance-title" aria-describedby="reply-guidance-intro">
     <p class="eyebrow">CÙNG CẢI THIỆN SCAM ARENA</p>
-    <h2 id="reply-guidance-title">Câu trả lời chưa hợp lý? Hãy tạo lại.</h2>
+    <h2 id="reply-guidance-title">Mỗi lần bấm tạo lại<br>là một góp ý giúp chúng tôi cải thiện Scam Arena.</h2>
+    <div class="reply-guide-callout" aria-label="Ưu tiên trải nghiệm cuộc gọi"><strong>Hãy ưu tiên trải nghiệm bằng Cuộc gọi</strong><p>Nói chuyện trực tiếp với AI và bấm <b>Tạo câu trả lời khác</b> khi câu trả lời chưa hợp lý. Mỗi lần bạn tạo lại đều giúp chúng tôi biết điều cần cải thiện ở Scam Arena.</p></div>
     <p id="reply-guidance-intro">Trong chế độ luyện tập cuộc gọi, nếu người gọi trả lời lặp ý, lạc đề hoặc không phù hợp bối cảnh, hãy bấm <strong>Tạo câu trả lời khác</strong>. Bạn có thể tiếp tục tạo lại cho đến khi thấy câu trả lời hợp lý và tự nhiên, rồi mới nói tiếp.</p>
     <figure class="reply-guide-demo" aria-labelledby="reply-guide-caption">
       <figcaption id="reply-guide-caption">Ví dụ minh họa · bạn đang chờ shipper giao hàng</figcaption>
@@ -71,9 +72,9 @@
       <button id="reply-demo-next" type="button">↻ Tạo câu trả lời khác</button>
       <p id="reply-demo-explanation" aria-live="polite">Câu này hỏi lại điều đã biết. Bấm nút trên để thử đổi câu.</p>
     </figure>
-    <p><strong>Mỗi lần tạo lại là một phản hồi:</strong> câu LLM cũ sẽ bị giảm mức ưu tiên dùng lại. Câu mới vẫn cần được hệ thống kiểm tra; việc bạn dừng tạo lại chưa phải là phê duyệt câu đó.</p>
+    <p><strong>Góp ý của bạn giúp chúng tôi cải thiện Scam Arena.</strong> Câu bị thay thế sẽ giảm mức ưu tiên dùng lại; câu cuối được ưu tiên và vẫn cần hệ thống kiểm tra trước khi dùng lại.</p>
     <p class="reply-guide-note">Nút áp dụng cho lượt mới nhất, giữ nguyên câu bạn vừa nói, điểm và nhánh kịch bản. Hãy chờ tạo xong rồi bấm tiếp nếu cần. Chế độ Đánh giá không có nút này.</p>
-    <label class="reply-guide-confirm"><input id="reply-guidance-check" type="checkbox"> Tôi đã hiểu cách tạo lại câu trả lời để góp ý cho sản phẩm.</label>
+    <label class="reply-guide-confirm"><input id="reply-guidance-check" type="checkbox"> Tôi đã hiểu: ưu tiên dùng Cuộc gọi và bấm tạo lại khi câu trả lời chưa phù hợp để giúp cải thiện sản phẩm.</label>
     <p id="reply-guidance-error" role="status" hidden></p>
     <button id="reply-guidance-confirm" class="button button-primary" type="button" disabled>Đã hiểu — tiếp tục</button>
   </dialog>
@@ -473,6 +474,6 @@
   <script src="/js/data-review.js?v=1"></script>
   <script src="/js/service-status.js?v=1"></script>
   <script src="/js/onboarding.js?v=reply-guide-1"></script>
-  <script src="/js/reply-guidance.js?v=1"></script>
+  <script src="/js/reply-guidance.js?v=2"></script>
 </body>
 </html>
